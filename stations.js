@@ -158,6 +158,11 @@
     }
     b.tex.needsUpdate = true; b.draws = (b.draws || 0) + 1; return true;
   }
+  let bikeM = null; const bikeMat = () => { // white bicycle on green
+    if (bikeM) return bikeM; const c = canvas(1024, 448), g = c.getContext('2d'), t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8;
+    g.fillStyle = '#12924c'; g.fillRect(0, 0, 1024, 448); g.strokeStyle = '#f2f4ef'; g.lineWidth = 16; g.strokeRect(20, 20, 984, 408); g.lineWidth = 20; g.lineCap = g.lineJoin = 'round'; const l = (...q) => { g.beginPath(); q.forEach(([x, y], i) => i ? g.lineTo(x, y) : g.moveTo(x, y)); g.stroke(); };
+    for (const x of [372, 652]) { g.beginPath(); g.arc(x, 282, 88, 0, 7); g.stroke(); } l([372, 282], [446, 154], [610, 154], [500, 282], [372, 282]); l([500, 282], [432, 118]); l([396, 118], [468, 118]); l([652, 282], [596, 104], [648, 96]);
+    return bikeM = new T.MeshStandardMaterial({ map: t, roughness: 1, metalness: 0, envMapIntensity: .15, emissive: new T.Color(.22, .22, .22), emissiveMap: t }); };
   let elseM = null; const elsewhere = () => { // top half is read from the northbound platform, bottom half from the southbound one
     if (elseM) return elseM; const c = canvas(1024, 684), g = c.getContext('2d'), t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8;
     [['Southbound trains', 'to San Jose'], ['Northbound trains', 'to San Francisco']].forEach(([a, d], i) => { const y = i * 342; g.fillStyle = '#f5f5f2'; g.fillRect(0, y, 1024, 342); g.fillStyle = '#c8202e'; g.fillRect(0, y + 214, 1024, 128); g.textAlign = 'center'; g.font = '700 104px "Helvetica Neue",Helvetica,Arial,sans-serif'; g.fillStyle = '#15181b'; g.fillText(a, 512, y + 108, 980); g.font = '600 72px "Helvetica Neue",Helvetica,Arial,sans-serif'; g.fillText(d, 512, y + 190, 980); g.font = '700 88px "Helvetica Neue",Helvetica,Arial,sans-serif'; g.fillStyle = '#fff'; g.fillText('Use other platform', 512, y + 308, 980); });
@@ -270,11 +275,13 @@
       D.fence = [off(So, 3.1).map(p => [p[0] + ox, p[1] + oz])];
     }
     for (const [k, x, z, a] of D.items) if (LM && LM.skip && LM.skip.includes(k)) continue; else if (LM && LM.lamp && k === 'lamp') { const q = [x - ox, z - oz], v = -q[0] * Math.sin(LM.A) + q[1] * Math.cos(LM.A); LM.lamp(b, fr(q[0], TOP(q), q[1], LM.A), v < 0, S, a); } else furn[k](b, x - ox, TOP([x - ox, z - oz]), z - oz, a, S);
+    // green panels on the platform where the doors of the two bike cars open; the picture faces the track
+    for (const [x, z, a] of D.bikes || []) { const c = Math.cos(a), s = Math.sin(a), p = (u, v) => { const q = [x - ox + c * u - s * v, z - oz + s * u + c * v]; return [q[0], TOP(q) + .022, q[1]]; }; b.quad('bike', p(-.7, -1.6), p(-.7, 1.6), p(.7, 1.6), p(.7, -1.6)); }
     // boards
     const st = boards[id] || (boards[id] = { data: null, inst: new Set() }), B = {}, face = (f, key, w, h, y0, d) => { const m = 'board' + key; B[key] = B[key] || boardMat(key); for (const s of [1, -1]) if (s > 0 || key !== 'big') b.quad(m, f(d * s, y0, w / 2 * s), f(d * s, y0, -w / 2 * s), f(d * s, y0 + h, -w / 2 * s), f(d * s, y0 + h, w / 2 * s)); }, ink = lin('#0f1113');
     for (const [x, z, a, w, d] of D.boards) { const q = [x - ox, z - oz], f = fr(q[0], TOP(q), q[1], a), h = w / 2, y0 = 2.5, m = .07; b.box('paint', f, -.13, .13, y0 - m, y0 + h + m, -w / 2 - m, w / 2 + m, ink); b.box('paint', f, -.3, .3, y0 + h + m, y0 + h + m + .035, -w / 2 - m, w / 2 + m, ink); b.lathe('paint', f, 0, 0, [[.16, 0], [.16, .06], [.065, .08], [.065, y0]], 10, ink); face(f, d, w, h, y0, .14); }
     if (D.big.length) { const [x, z, a] = D.big, q = [x - ox, z - oz], f = fr(q[0], TOP(q), q[1], a), sf = id === 'san_francisco', w = sf ? 5.2 : 4.6, h = w / 2, y0 = sf ? 2.9 : 2.35, o = sf ? 1.35 : 0; const g = (u, k, v) => f(u + o, k, v); b.box('paint', g, -.22, .1, y0 - .12, y0 + h + .12, -w / 2 - .12, w / 2 + .12, ink); b.box('paint', g, -.22, .4, y0 + h + .12, y0 + h + .17, -w / 2 - .12, w / 2 + .12, ink); if (sf) for (const v of [-w / 2 + .3, w / 2 - .3]) b.box('paint', g, -.12, .0, 0, y0, v - .06, v + .06, ink); face(g, 'big', w, h, y0, .11); }
-    const sign = signs(D.name), group = new T.Group(), extra = { sign, other: elsewhere(), ...X }; for (const k in B) extra['board' + k] = B[k].mat;
+    const sign = signs(D.name), group = new T.Group(), extra = { sign, other: elsewhere(), bike: bikeMat(), ...X }; for (const k in B) extra['board' + k] = B[k].mat;
     // on the fence, facing each platform: which trains leave from the other one
     const spot = k => { const q = D.stand.find(q => q.dir === k); return q && [q.pos[0] - ox, q.pos[2] - oz]; }, sN = spot('N'), sS = spot('S');
     const other = (p, q, f) => { if (!sN || !sS) return; const nx = p[1] - q[1], nz = q[0] - p[0], on = c => (c[0] - p[0]) * nx + (c[1] - p[1]) * nz, a = on(sN), c = on(sS); if (a * c >= 0) return; // both directions share this side
