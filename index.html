@@ -4,15 +4,16 @@
 <meta name="live-feed" content="https://caltrain-3d.vercel.app/api/trains">
 <meta name="description" content="A 3D map of the Caltrain line from San Francisco to Gilroy, with trains moving along the real track at their timetable positions. Stand on a station platform and watch trains arrive, ride up front, or zoom out to the whole Bay Area. Shows next departures for any date and time, with aerial-photo landscape and day and night light. Also known as a train tracker, transit map or live train map.">
 <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23ce202f'/><rect x='8' y='6' width='16' height='17' rx='4' fill='white'/><rect x='11' y='9' width='10' height='6' fill='%23ce202f'/><path d='M10 27l3-4M22 27l-3-4' stroke='white' stroke-width='2'/></svg>">
-<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="viewport" content="width=device-width,initial-scale=1,minimum-scale=1,viewport-fit=cover">
 <link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.2.6/index.css">
 <style>
 :root{color-scheme:light dark;--bg:light-dark(#fff,#17191c);--ink:light-dark(#15181b,#f3f3f1);--dim:light-dark(#565c62,#adb3b9);--line:light-dark(#dfe2e4,#34383d);--soft:light-dark(#f1f2f3,#24282c);--red:#ce202f;--redtext:light-dark(#b81827,#ff8087)}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none!important}
-html,body{height:100%}
-body{margin:0;overflow:hidden;background:#7f97a8;color:var(--ink);font:16px/1.4 "Archivo Variable",system-ui,sans-serif}
-canvas{position:absolute;inset:0;display:block;touch-action:none}
+html,body{height:100%;overflow:hidden}
+body{position:fixed;inset:0;width:100%}
+body{margin:0;overflow:hidden;overscroll-behavior:none;-webkit-tap-highlight-color:transparent;background:#7f97a8;color:var(--ink);font:16px/1.4 "Archivo Variable",system-ui,sans-serif}
+canvas{position:absolute;left:0;top:0;display:block;touch-action:none}
 button,input,select{font:inherit;color:inherit}
 button{cursor:pointer;border:0;background:none}
 :focus-visible{outline:3px solid #2f7bff;outline-offset:-3px}
@@ -61,13 +62,14 @@ h3{margin:4px 12px 0;font-size:14px;font-weight:600;color:var(--dim)}.later{disp
 .first b{font-size:23px;color:var(--redtext)}
 .stop{grid-template-columns:14px 1fr auto;min-height:48px}.stop i{width:12px;height:12px;border-radius:50%;border:3px solid var(--red)}
 .past{color:var(--dim)}.past i{border-color:var(--line)}.next{color:var(--redtext);font-weight:750}.next i{background:var(--red)}
+.all{grid-template-columns:1fr;min-height:46px;font-weight:600}
 .mine{background:var(--soft)}
 .eta{display:flex;align-items:baseline;gap:12px;margin:0 16px}.eta b{white-space:nowrap;font-size:34px;line-height:1.1;font-weight:750;color:var(--redtext)}
 .acts{display:flex;flex-wrap:wrap;gap:8px;padding:6px 16px 12px}.acts button{flex:1 1 auto;min-height:46px;padding:0 14px;border-radius:8px;background:var(--ink);color:var(--bg);font-weight:600}
 #credit{font-size:13px;color:var(--dim);margin:0;padding:7px 16px;border-top:1px solid var(--line);flex:none;max-height:40%;overflow:auto}#credit summary{cursor:pointer}#credit a{color:inherit}
 #load{position:absolute;inset:0;display:grid;place-content:center;background:#16384c;color:#fff;text-align:center;font-size:20px;padding:24px;gap:12px;z-index:2}
 #load progress{width:min(300px,70vw);accent-color:#fff}
-@media(max-width:820px){#panel{left:0;right:0;top:auto;bottom:0;width:auto;height:47%;max-height:none;border-radius:14px 14px 0 0}#view{flex:1}header{padding-block:3px}h1{font-size:18px}h2{font-size:20px;margin-top:10px}.top h2{margin-block:4px}}
+@media(max-width:820px){#panel{left:0;right:0;top:auto;bottom:0;width:auto;height:auto;max-height:50%;border-radius:14px 14px 0 0;padding-bottom:env(safe-area-inset-bottom)}[data-page=pick] #panel{height:56%;max-height:none}#view{flex:1}header{padding-block:3px}h1{font-size:18px}h2{font-size:20px;margin-top:10px}.top h2{margin-block:4px}body:not([data-page=pick]) #credit:not([open]){font-size:12px;padding-block:3px}.sub{margin-block:4px}.dirs{padding-bottom:8px}.dirs button{min-height:50px;padding-block:5px}}
 </style></head><body>
 <canvas id="c" aria-label="3D map of the Caltrain line"></canvas>
 <div id="tags"></div>
@@ -85,6 +87,7 @@ h3{margin:4px 12px 0;font-size:14px;font-weight:600;color:var(--dim)}.later{disp
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
 <script src="people.js"></script>
+<script src="crossings.js"></script>
 <script src="schedule.js"></script>
 <script src="train.js"></script>
 <script src="pack.js"></script>

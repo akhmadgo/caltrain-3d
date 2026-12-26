@@ -143,26 +143,22 @@
   // ---------- departure boards: LED matrix drawn small, then masked into dots
   const HEAD = { N: 'Northbound', S: 'Southbound', '': 'Departures', big: 'Departures' };
   const AMBER = '#ffb02e', PALE = '#fff3dc';
-  function drawBoard(b, key, data) {
-    const big = key === 'big', w = big ? 340 : 256, h = big ? 170 : 128, k = big ? 3 : 4, rows = !data ? null : key === 'N' ? data.nb || data.rows : key === 'S' ? data.sb || data.rows : data.rows, sig = JSON.stringify([data && data.clock, rows && rows.slice(0, big ? 6 : 3)]);
+  function drawBoard(b, key, data) { // drawn at full size so the times stay sharp; the big board lists both directions
+    const big = key === 'big', rows = (!data ? [] : key === 'N' ? data.nb || data.rows : key === 'S' ? data.sb || data.rows : data.rows).slice(0, big ? 5 : 3), sig = JSON.stringify([data && data.clock, rows]);
     if (sig === b.sig) return false; b.sig = sig;
-    const s = b.small || (b.small = canvas(w, h)), g = s.getContext('2d'), F = (px, wt = 700) => `${wt} ${px}px "Helvetica Neue",Helvetica,Arial,sans-serif`; g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic';
+    const w = b.canvas.width, h = b.canvas.height, g = b.canvas.getContext('2d'), F = (px, wt = 700) => `${wt} ${px}px "Archivo Variable","Helvetica Neue",Helvetica,Arial,sans-serif`; g.fillStyle = '#050607'; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic';
     const put = (t, x, y, f, col, al = 'left', mw = w) => { if (t == null || t === '') return; g.font = f; g.fillStyle = col; g.textAlign = al; g.fillText(String(t), x, y, mw); };
+    const TONE = { late: '#ff7468', ok: '#74e39a', plan: '#b9c0c6' };
     if (data) {
-      put(data.clock, w - 4, 16, F(17), PALE, 'right', w * .45);
-      if (!rows || !rows.length) put('No more trains today', w / 2, h / 2 + 12, F(big ? 28 : 23), AMBER, 'center', w - 10);
-      else {
-        put(HEAD[key], 4, 16, F(17), PALE, 'left', w * .5); g.fillStyle = '#7a5312'; g.fillRect(0, 20, w, 1);
-        if (big) { const X = [4, 74, 112, 218, 336]; ['Time', 'Train', 'To', 'Type', 'Status'].forEach((t, i) => put(t, X[i], 32, F(10), PALE, i === 4 ? 'right' : 'left')); rows.slice(0, 6).forEach((r, i) => { const y = 51 + i * 22.5; put(r.time, X[0], y, F(17), AMBER, 'left', 66); put(r.train, X[1], y, F(17), AMBER, 'left', 34); put(r.to, X[2], y, F(17), AMBER, 'left', 102); put(r.type, X[3], y, F(15), AMBER, 'left', 72); put(r.status, X[4], y, F(15), PALE, 'right', 44); }); }
-        else rows.slice(0, 3).forEach((r, i) => { const y = 38 + i * 36; put(r.time, 4, y, F(19), AMBER, 'left', 82); put(r.to, 90, y, F(19), AMBER, 'left', 162); put('Train ' + r.train, 4, y + 14, F(13), PALE, 'left', 78); put(r.type, 90, y + 14, F(13), PALE, 'left', 100); put(r.status, 252, y + 14, F(13), PALE, 'right', 58); });
-      }
+      put(big ? 'Departures' : HEAD[key], 24, 62, F(50), '#fff', 'left', w * .6); put(data.clock, w - 24, 62, F(50), '#fff', 'right', w * .38); g.fillStyle = '#3a4046'; g.fillRect(24, 84, w - 48, 3);
+      if (!rows.length) put('No more trains today', w / 2, h / 2 + 40, F(64), AMBER, 'center', w - 60);
+      const step = (h - 92) / (big ? 5 : 3), k = big ? .66 : 1;
+      rows.forEach((r, i) => { const y = 92 + step * i, a = y + step * .5, c = y + step * .87; put(r.time, 24, a, F(70 * k), AMBER, 'left', 330); put(big ? r.to : r.wait, w - 24, a, F(70 * k), '#fff', 'right', big ? 620 : 560);
+        put('Train ' + r.train + (big ? ', ' + r.wait : ' to ' + r.to), 24, c, F(38 * k, 600), '#d4d9dd', 'left', 600); put(r.status, w - 24, c, F(42 * k), TONE[r.tone] || TONE.plan, 'right', 340); });
     }
-    const c = b.canvas, q = c.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.imageSmoothingEnabled = false; q.drawImage(s, 0, 0, w * k, h * k);
-    q.globalCompositeOperation = 'lighter'; q.globalAlpha = .35; q.drawImage(s, 0, 0, w * k, h * k); q.globalAlpha = 1; // lift thin strokes
-    q.globalCompositeOperation = 'source-over'; q.fillStyle = 'rgba(0,0,0,.62)'; for (let i = 0; i < w; i++) q.fillRect(i * k + k - 1, 0, 1, h * k); for (let i = 0; i < h; i++) q.fillRect(0, i * k + k - 1, w * k, 1);
     b.tex.needsUpdate = true; b.draws = (b.draws || 0) + 1; return true;
   }
-  function boardMat(key) { const big = key === 'big', c = canvas(big ? 1020 : 1024, big ? 510 : 512), t = new T.CanvasTexture(c); t.anisotropy = 8; t.encoding = T.sRGBEncoding; const b = { canvas: c, tex: t, sig: null, mat: new T.MeshBasicMaterial({ map: t, toneMapped: false }) }; return b; }
+  function boardMat(key) { const big = key === 'big', c = canvas(1024, 512), t = new T.CanvasTexture(c); t.anisotropy = 8; t.encoding = T.sRGBEncoding; const b = { canvas: c, tex: t, sig: null, mat: new T.MeshBasicMaterial({ map: t, toneMapped: false }) }; return b; }
 
   // ---------- buildings
   const cellUV = i => [(i % 4) / 4 + .001, .5 - (i >> 2) * .5 + .002, (i % 4 + 1) / 4 - .001, 1 - (i >> 2) * .5 - .002];

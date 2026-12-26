@@ -4,7 +4,7 @@ window.Landmark = window.Landmark || {}; Landmark.san_bruno = (function () {
   const K = Landmark.kit, lin = K.lin, id = 'san_bruno', A = -2.00138, SILVER = '#7f868b', CREAM = '#b9a988';
   function materials() {
     const D = Stations.info(id); if (D.plats.some(p => p.fence.length)) K.prune(id, (k, u, v) => !(k === 'tvm' || Math.abs(Math.abs(u) - 50.5) < 5.6 && k !== 'lamp'));
-    K.drop(id, 'fence'); K.move(id, { 0: [-36.2, 6.3, -80, 5.3], 1: [27, -6.2, 72, -5] }, { 0: [-43.2, 7.6], 3: [39, -6.6] }); // a shelter and its board ahead of the viewer
+    K.drop(id, 'fence'); K.move(id, { 0: [-36.2, 6.3, -80, 5.3], 1: [27, -6.2, 72, -5] }, { 3: [39, -6.6] }); // a shelter and its board ahead of the viewer
     return K.once(id, () => ({
       pale: K.std({ roughness: .92, map: K.paint(1024, 1024, (g, w, h) => { const r = K.rnd(5); for (let y = 0; y < 4; y++) for (let x = 0; x < 4; x++) { g.fillStyle = r() < .18 ? '#8d8f90' : r() < .3 ? '#a9abac' : '#9d9fa0'; g.fillRect(x * 256, y * 256, 256, 256); } K.speck(g, w, h, 40000, .1); g.fillStyle = '#6f7172'; for (let i = 0; i < 4; i++) { g.fillRect(i * 256, 0, 4, h); g.fillRect(0, i * 256, w, 4); } }, true) }),
       boardMilk: K.std({ transparent: true, opacity: .72, color: lin('#a9b6b4'), emissive: lin('#cfe0dc'), emissiveIntensity: .06, roughness: .3, side: THREE.DoubleSide, depthWrite: false }), sbname: K.text('SAN BRUNO STATION', { fg: '#2c2b2a', px: 92, w: 1024, h: 110 }),
