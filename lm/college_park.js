@@ -1,0 +1,28 @@
+// College Park modelled from photographs (2023): a strip of asphalt with one yellow line and the open wooden shelter beside the siding.
+window.Landmark = window.Landmark || {}; Landmark['college_park'] = (function () {
+  const T = THREE, K = () => Landmark.san_martin.kit; let YY, drawn;
+  const A = -2.5731;
+  let M; const materials = () => { const k = K(); M = M || {
+    cpsign: k.std({ map: k.paint(1024, 160, (g, w, h) => { g.fillStyle = '#d9d8d0'; g.fillRect(0, 0, w, h); g.strokeStyle = '#2a2a28'; g.lineWidth = 5; g.strokeRect(10, 10, w - 20, h - 20); g.fillStyle = '#1b1b1a'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.font = '700 104px "Arial Narrow",Arial'; g.fillText('COLLEGE PARK', w / 2, h / 2 + 5, 640); g.font = '700 22px Arial'; ['TO', 'SAN FRANCISCO', '45 MILES'].forEach((t, i) => g.fillText(t, 98, 50 + i * 30, 150)); ['ELEVATION', '64 FEET'].forEach((t, i) => g.fillText(t, w - 98, 62 + i * 30)); }), roughness: .5 }),
+    cpred: k.std({ map: k.paint(1024, 340, (g, w, h) => { g.fillStyle = '#7a2a28'; g.fillRect(0, 0, w, h); g.fillStyle = '#e6dcd6'; g.font = '700 122px "Arial Narrow",Arial'; g.textAlign = 'center'; g.textBaseline = 'middle'; g.fillText('COLLEGE PARK', w / 2, h / 2, 860); }) }),
+    asph: k.std({ map: k.paint(512, 512, (g, w, h) => { const r = k.rnd(3); g.fillStyle = '#5f5f5e'; g.fillRect(0, 0, w, h); for (let i = 0; i < 16000; i++) { const v = 60 + r() * 90 | 0; g.fillStyle = `rgba(${v},${v},${v - 4},.45)`; g.fillRect(r() * w, r() * h, 2, 2); } }, true), roughness: .97 }) };
+    return Object.assign({}, k.mats('College Park'), M); };
+  function extra(b, Y) {
+    const k = K(), lin = k.lin, f = u => k.at(b, Y, u, A), cream = lin('#aa9f80'), red = lin('#5c2326'), dark = lin('#3b1b1c'), yel = lin('#c08a30');
+    const strip = (key, u0, u1, v0, v1, h, c) => { for (let u = u0; u < u1; u += 4) { const P = (a, v) => { const q = f(0), p = q(a, 0, v); return [p[0], Y([p[0], p[2]]) + h, p[2]]; }; b.quad(key, P(u, v1), P(u + 4, v1), P(u + 4, v0), P(u, v0), [u / 3, 0, u / 3 + 1.33, (v1 - v0) / 3], c); } };
+    strip('asph', -34, 30, -1.12, 1.16, .026); strip('paint', -34, 30, -.3, -.13, .034, yel); strip('paint', -34, 30, 4.3, 4.85, -.15, yel); for (let u = -34; u < 30; u += 4) b.box('asph', f(u), 0, 4, -.7, -.17, 4.28, 5.12, null, .4);
+    // shelter: cream posts on red feet, half walls with a bench along them, shake hip roof
+    const g = k.at2(b, Y, -21, -8.4, A), l = 3.7, w = 2.05, H = 2.35, F = -.22, P = (u, h, v) => g(u, h + F, v);
+    b.box('matte', P, -l - 5.5, l + .6, -.8, 0, -w - .5, w + 1.6, lin('#8f8b82'));
+    for (let i = 0; i <= 4; i++) { const u = -l + i * l / 2; for (const v of [-w, w]) { if (i % 2 === 0) b.box('matte', P, u - .14, u + .14, 0, .75, v - .14, v + .14, red); b.box('paint', P, u - .09, u + .09, i % 2 ? .3 : .7, H, v - .09, v + .09, cream); } } for (const u of [-l, l]) b.box('paint', P, u - .09, u + .09, 0, H, -.09, .09, cream);
+    const wall = (u0, u1, v0, v1) => { b.box('siding', P, u0, u1, .5, 1.02, v0, v1, cream); b.box('paint', P, u0 - .03, u1 + .03, 1.02, 1.08, v0 - .04, v1 + .04, cream); }; wall(-l, l, -w - .04, -w + .04); wall(l - .04, l + .04, -w, w); wall(0, l, w - .04, w + .04); wall(-l - .04, -l + .04, -w, 0);
+    b.box('paint', P, -l + .2, l - .2, .44, .5, -w + .1, -w + .6, dark); b.box('paint', P, .2, l - .2, .44, .5, w - .6, w - .1, dark); for (const v of [-w, w]) b.box('paint', P, -l - .1, l + .1, H, H + .2, v - .1, v + .1, cream); for (const u of [-l, l]) b.box('paint', P, u - .1, u + .1, H, H + .2, -w, w, cream);
+    { const o = .95, L = l + o, W = w + o, e = H + .08, R = H + 1.45, r = l - w + .5, sh = lin('#9b7d57'), q = [P(-L, e, W), P(L, e, W), P(L, e, -W), P(-L, e, -W), P(-r, R, 0), P(r, R, 0)], sl = 2; b.tri('shingle', q[0], q[1], q[5], [0, 0], [L * 1.2, 0], [(L + r) * .6, sl], sh); b.tri('shingle', q[0], q[5], q[4], [0, 0], [(L + r) * .6, sl], [(L - r) * .6, sl], sh); b.tri('shingle', q[2], q[3], q[4], [0, 0], [L * 1.2, 0], [(L + r) * .6, sl], sh); b.tri('shingle', q[2], q[4], q[5], [0, 0], [(L + r) * .6, sl], [(L - r) * .6, sl], sh); b.tri('shingle', q[1], q[2], q[5], [0, 0], [W * 1.2, 0], [W * .6, sl], sh); b.tri('shingle', q[3], q[0], q[4], [0, 0], [W * 1.2, 0], [W * .6, sl], sh); b.quad('paint', q[3], q[2], q[1], q[0], null, dark); for (const [u0, u1, v0, v1] of [[-L, L, W - .04, W + .02], [-L, L, -W - .02, -W + .04], [-L - .02, -L + .04, -W, W], [L - .04, L + .02, -W, W]]) b.box('paint', P, u0, u1, e - .2, e + .06, v0, v1, red);
+      b.box('paint', P, -1.15, 1.15, R - .04, R + .34, -.03, .03, lin('#8b8a84')); for (const s of [1, -1]) k.face(b, 'cpsign', P, -1.15, 1.15, R - .02, R + .34, s * .035, s); }
+    b.box('paint', P, -l + 1, -l + 1.9, 0, 1.95, .5, 1.1, lin('#8f9190')); k.face(b, 'ticket', P, -l + 1, -l + 1.9, .3, 1.95, 1.12, 1); k.blueBench(b, P, -l - 1.6, .6, 1); { const p = (a, d) => P(-l - 1.8 + a, .02, 2.5 + d); b.quad('aid', p(-1.6, .75), p(1.6, .75), p(1.6, -.75), p(-1.6, -.75)); }
+    // low red sign towards the street
+    { const s0 = k.at2(b, Y, -39, -8.6, A), c = lin('#7a2a28'); for (const u of [-1.25, 1.25]) b.box('paint', s0, u - .05, u + .05, -.8, 1.35, -.1, .1, lin('#241f1e')); b.box('paint', s0, -1.2, 1.2, .45, 1.25, -.05, .05, c); for (const s of [1, -1]) k.face(b, 'cpred', s0, -1.2, 1.2, .46, 1.24, s * .055, s); for (const u of [-.2, 2.2]) b.lathe('paint', s0, u, -.9, [[.09, -.8], [.09, .75], [0, .8]], 10, lin('#8a2f2b')); b.box('paint', s0, -3.4, -2.3, -.8, .55, -1.3, -.5, lin('#9ba0a1')); }
+    k.ways(b, f(-6), 0, 19.2, -1, -1.2);
+  }
+  return { A, extra, skip: ['sign'], materials };
+})();

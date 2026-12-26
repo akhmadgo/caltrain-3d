@@ -23,6 +23,8 @@ After cloning, turn on the check that keeps keys out of commits: `git config cor
 - Wide imagery: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0, sea recoloured.
 - Close-up aerial photos: U.S. Geological Survey and USDA NAIP, colour-matched.
 - Heights: Mapzen terrain tiles.
+- People: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars and motions, MIT licence (`people/LICENSE`). Vests recoloured.
+- Stations were modelled by eye from photos on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Caltrain_stations); no photo is included. California Avenue and San Antonio have no reference photos and use generic details.
 - 3D: [Three.js](https://threejs.org).
 
 Building fronts, many building heights, station furniture and trees are approximations.

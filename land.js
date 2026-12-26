@@ -42,7 +42,7 @@
   function grain(m) {
     if (!grainT) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), d = g.createImageData(256, 256); for (let i = 0; i < 65536; i++) { const v = 128 + (noise(i % 256, i >> 8) - .5) * 150 + (noise((i % 256) >> 2, i >> 10) - .5) * 90; d.data.set([v, v, v, 255], i * 4); } g.putImageData(d, 0, 0); grainT = new T.CanvasTexture(c); grainT.wrapS = grainT.wrapT = T.RepeatWrapping; grainT.anisotropy = 4; }
     m.onBeforeCompile = s => { s.uniforms.grainT = { value: grainT }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGr;').replace('#include <project_vertex>', '#include <project_vertex>\nvGr=vec3(position.xz,-mvPosition.z);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grainT;varying vec3 vGr;').replace('#include <map_fragment>', '#include <map_fragment>\n{float n=texture2D(grainT,vGr.xy/3.1).r*.6+texture2D(grainT,vGr.yx/17.).r*.4;diffuseColor.rgb*=mix(1.,.62+.76*n,1.-smoothstep(.03,.4,vGr.z));}'); };
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grainT;varying vec3 vGr;').replace('#include <map_fragment>', '#include <map_fragment>\n{float n=texture2D(grainT,vGr.xy/3.1).r*.6+texture2D(grainT,vGr.yx/17.).r*.4;diffuseColor.rgb*=mix(1.,.62+.76*n,1.-smoothstep(.03,.4,vGr.z));float L=dot(diffuseColor.rgb,vec3(.3,.6,.1)),k=1.-smoothstep(.15,1.6,vGr.z);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(L*1.03,L,L*.95),diffuseColor.rgb,.55)*mix(.88,.46,smoothstep(.08,.42,L)),k);}'); };
     return m;
   }
   // Sharp photos (0.6 m a pixel) for the cells nearest the camera
@@ -82,6 +82,7 @@
     if (d.b.length) { // buildings: roofs use the photo itself, houses get a hipped roof
       const P = [], U = [], K = [], C = [], RQ = Array.from({ length: 16 }, () => [[], []]), tint = [0xd9cfbe, 0xc9c4b8, 0xe4ddcf, 0xb9b3a8, 0xcbb59b, 0xa9b0b2, 0xd8d9d6, 0xbfae97].map(lin), white = lin(0xc9d2d8);
       for (const [ht, y0, kind, q] of d.b) {
+        { let mx = 0, mz = 0; for (let i = 0; i < q.length; i += 2) { mx += q[i] / q.length; mz += q[i + 1] / q.length; } if (Stations.onPlatform(x0 + mx, z0 + mz)) continue; } // platform shelters are drawn by stations.js
         const n = q.length / 2; let area = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += q[i * 2] * q[j * 2 + 1] - q[j * 2] * q[i * 2 + 1]; }
         const pts = []; for (let i = 0; i < n; i++) { const k = area > 0 ? i : n - 1 - i; pts.push(new T.Vector2(q[k * 2] / 2, q[k * 2 + 1] / 2)); }
         const col = kind === 2 ? white : tint[Math.floor(noise(q[0], q[1]) * 8)], hip = kind === 1 && n <= 6, wall = hip ? Math.min(ht, 3.4 + (ht > 6 ? 2.6 : 0)) : ht, base = y0 - 1.5, sty = kind - 1;
@@ -97,7 +98,7 @@
     }
     const near = []; // trees in 6 x 6 blocks so only close ones are drawn
     { const B = {}, m = new T.Matrix4(), c = new T.Color(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(), up = new T.Vector3(0, 1, 0);
-      for (let i = 0; i < d.t.length; i += 5) { const k = Math.min(5, d.t[i] / M * 6 | 0) + 6 * Math.min(5, d.t[i + 1] / M * 6 | 0); (B[k] = B[k] || []).push(i); }
+      for (let i = 0; i < d.t.length; i += 5) { if (Stations.noTree(x0 + d.t[i], z0 + d.t[i + 1])) continue; const k = Math.min(5, d.t[i] / M * 6 | 0) + 6 * Math.min(5, d.t[i + 1] / M * 6 | 0); (B[k] = B[k] || []).push(i); }
       for (const k in B) { const L = B[k], a = new T.InstancedMesh(treeG, treeM, L.length), b = new T.InstancedMesh(trunkG, trunkM, L.length);
         L.forEach((i, n) => { const [x, z, y, hh, v] = d.t.slice(i, i + 5), H = hh / 10, w = H * (.4 + .14 * noise(x, z)); q.setFromAxisAngle(up, noise(z, x) * 6.3); a.setMatrixAt(n, m.compose(p.set(x, y / 10 + H * .62, z), q, s.set(w, H * .42, w))); b.setMatrixAt(n, m.compose(p.set(x, y / 10 - .3, z), q, s.set(H * .5, H * .45, H * .5)));
           c.setRGB((v >> 10) * 8 / 255, (v >> 5 & 31) * 8 / 255, (v & 31) * 8 / 255).convertSRGBToLinear().multiplyScalar(2.6).lerp(new T.Color(.15, .235, .07), .8); a.setColorAt(n, c); });
