@@ -1,11 +1,13 @@
-// The traveller you stand as, and staff in red vests walking the platforms. Characters: Microsoft Rocketbox (MIT).
+// The traveller you stand as (helmet, green track jacket, one hand on a kick scooter), and staff in red vests walking the platforms. Characters: Microsoft Rocketbox (MIT).
 // Everything loads the first time someone reaches a platform. Positions are world metres, drawn at 1/1000.
 (function () {
   const T = THREE, PACE = { you: 1.4, staff1: 1.3, staff2: 1.4, staff3: 1.4 }, files = {}, clock = new T.Vector3();
-  const load = n => files[n] || (files[n] = fetch('people/' + n + '.glb').then(r => { if (!r.ok) throw Error('people ' + r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => new T.GLTFLoader().parse(b, '', ok, no))).then(g => { g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const m = o.material; m.envMapIntensity = .6; if (m.map) m.map.anisotropy = 4; if (/opacity/.test(m.name)) { m.transparent = false; m.alphaTest = .4; m.side = T.DoubleSide; } } }); return g; }));
+  const load = n => files[n] || (files[n] = fetch('people/' + (n === 'you' ? 'rider' : n) + '.glb').then(r => { if (!r.ok) throw Error('people ' + r.status); return r.arrayBuffer(); }).then(b => new Promise((ok, no) => new T.GLTFLoader().parse(b, '', ok, no))).then(g => { g.scene.traverse(o => { if (o.isMesh) { o.castShadow = o.receiveShadow = true; o.frustumCulled = false; const m = o.material; m.envMapIntensity = .6; if (m.map) m.map.anisotropy = 4; if (/opacity/.test(m.name)) { m.transparent = false; m.alphaTest = .4; m.side = T.DoubleSide; } } }); return g; }));
   async function make(n) {
-    const g = await load(n), body = T.SkeletonUtils.clone(g.scene), root = new T.Group(); root.add(body); root.scale.setScalar(.001); const mix = new T.AnimationMixer(body), clip = k => { const a = mix.clipAction(g.animations.find(c => c.name.startsWith(k))); a.play(); return a; }, walk = clip('walk'), idle = clip('idle'); idle.time = Math.random() * 5;
-    let w = 0; return { root, pace: PACE[n], pose(dt, moving) { w += ((moving ? 1 : 0) - w) * Math.min(1, dt * 6); walk.setEffectiveWeight(w); idle.setEffectiveWeight(1 - w); mix.update(dt); } };
+    const g = await load(n), body = T.SkeletonUtils.clone(g.scene), root = new T.Group(); root.add(body); root.scale.setScalar(.001); const mix = new T.AnimationMixer(body), clip = k => { const c = g.animations.find(c => c.name.startsWith(k)); if (!c) return null; const a = mix.clipAction(c); a.play(); return a; }, walk = clip('walk'), idle = clip('idle'); idle.time = Math.random() * 5;
+    const turn = ['Neck', 'Head'].map(k => { let b; body.traverse(o => { if (o.isBone && new RegExp('Bip01_?' + k + '$').test(o.name)) b = o; }); return b; }), qa = new T.Quaternion(), qb = new T.Quaternion(), up = new T.Vector3(0, 1, 0);
+    let w = 0; return { root,
+      look(a) { for (const b of turn) if (b) { b.userData.q = b.quaternion.clone(); b.parent.getWorldQuaternion(qa); b.quaternion.premultiply(qb.setFromAxisAngle(up, a / 2).multiply(qa).premultiply(qa.clone().invert())); } }, /* turn the head by a, about the vertical */ pace: PACE[n], pose(dt, moving) { w += ((moving ? 1 : 0) - w) * Math.min(1, dt * 6); if (walk) walk.setEffectiveWeight(w); idle.setEffectiveWeight(walk ? 1 - w : 1); for (const b of turn) if (b && b.userData.q) b.quaternion.copy(b.userData.q); mix.update(dt); } };
   }
   let scene, at = null, crew = [], you = null, token = 0;
   const wrap = a => Math.atan2(Math.sin(a), Math.cos(a)), inside = (p, x, z) => { let r = false; for (let i = 0, j = p.length - 1; i < p.length; j = i++) if ((p[i][1] > z) !== (p[j][1] > z) && x < (p[j][0] - p[i][0]) * (z - p[i][1]) / (p[j][1] - p[i][1]) + p[i][0]) r = !r; return r; };
@@ -32,7 +34,7 @@
     get at() { return at; }, get you() { return you; }, get crew() { return crew; },
     update(dt, face) { // face: direction the traveller watches
       if (!at) return; const put = (m, x, z) => { m.root.position.set(x / 1000, Stations.floor(at, x, z) / 1000, z / 1000); m.root.rotation.y = m.yaw; };
-      if (you) { const d = wrap(face - you.yaw); you.yaw += d * Math.min(1, dt * 2.2); you.pose(dt, false); put(you, ...you.pos); }
+      if (you) { you.pose(dt, false); put(you, ...you.pos); const d = Math.max(-1.15, Math.min(1.15, wrap(face - you.yaw))); you.head = (you.head || 0) + (d - (you.head || 0)) * Math.min(1, dt * 2.5); you.look(you.head); }
       for (const m of crew) {
         const r = m.r; let mv = false; const want = Math.atan2(r.t[0] * m.d, r.t[1] * m.d), d = wrap(want - m.yaw);
         if (m.rest > 0) m.rest -= dt; else if (Math.abs(d) > .25) { m.yaw += Math.sign(d) * Math.min(Math.abs(d), dt * 2.6); mv = true; } else { m.yaw += d * Math.min(1, dt * 5); m.u += m.d * m.pace * dt; mv = true; m.go -= dt; if (m.u < m.lo || m.u > m.hi) { m.u = Math.max(m.lo, Math.min(m.hi, m.u)); m.d *= -1; m.rest = 2 + Math.random() * 5; } else if (m.go < 0) { m.go = 8 + Math.random() * 14; m.rest = 2 + Math.random() * 6; if (Math.random() < .4) m.d *= -1; } }
