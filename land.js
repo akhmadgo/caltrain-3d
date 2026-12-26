@@ -98,7 +98,7 @@
     }
     const near = []; // trees in 6 x 6 blocks so only close ones are drawn
     { const B = {}, m = new T.Matrix4(), c = new T.Color(), q = new T.Quaternion(), s = new T.Vector3(), p = new T.Vector3(), up = new T.Vector3(0, 1, 0);
-      for (let i = 0; i < d.t.length; i += 5) { const k = Math.min(5, d.t[i] / M * 6 | 0) + 6 * Math.min(5, d.t[i + 1] / M * 6 | 0); (B[k] = B[k] || []).push(i); }
+      for (let i = 0; i < d.t.length; i += 5) { if (Stations.noTree(x0 + d.t[i], z0 + d.t[i + 1])) continue; const k = Math.min(5, d.t[i] / M * 6 | 0) + 6 * Math.min(5, d.t[i + 1] / M * 6 | 0); (B[k] = B[k] || []).push(i); }
       for (const k in B) { const L = B[k], a = new T.InstancedMesh(treeG, treeM, L.length), b = new T.InstancedMesh(trunkG, trunkM, L.length);
         L.forEach((i, n) => { const [x, z, y, hh, v] = d.t.slice(i, i + 5), H = hh / 10, w = H * (.4 + .14 * noise(x, z)); q.setFromAxisAngle(up, noise(z, x) * 6.3); a.setMatrixAt(n, m.compose(p.set(x, y / 10 + H * .62, z), q, s.set(w, H * .42, w))); b.setMatrixAt(n, m.compose(p.set(x, y / 10 - .3, z), q, s.set(H * .5, H * .45, H * .5)));
           c.setRGB((v >> 10) * 8 / 255, (v >> 5 & 31) * 8 / 255, (v & 31) * 8 / 255).convertSRGBToLinear().multiplyScalar(2.6).lerp(new T.Color(.15, .235, .07), .8); a.setColorAt(n, c); });
