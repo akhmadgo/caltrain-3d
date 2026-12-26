@@ -107,7 +107,7 @@
           c.setRGB((v >> 10) * 8 / 255, (v >> 5 & 31) * 8 / 255, (v & 31) * 8 / 255).convertSRGBToLinear().multiplyScalar(2.6).lerp(new T.Color(.15, .235, .07), .8); a.setColorAt(n, c); });
         a.castShadow = true; a.customDepthMaterial = treeD; around.getBoundingSphere(a.geometry.boundingSphere = new T.Sphere()); b.geometry.boundingSphere = a.geometry.boundingSphere; a.frustumCulled = b.frustumCulled = true; /* three.js turns this off for instanced meshes */ G.add(a, b); near.push([x0 + (k % 6 + .5) * M / 6, z0 + (Math.floor(k / 6) + .5) * M / 6, a, b]); } }
     const sq = { cx, cy, cells, map }; open.add(sq); G.userData = { cx, cy, height: (x, z) => h(x - x0, z - z0),
-      detail(c) { for (const [x, z, a, b] of near) { const r = Math.hypot(c.x - x, c.z - z, c.y); a.visible = r < 2600; b.visible = r < 900; } },
+      detail(c) { for (const [x, z, a, b] of near) { const r = Math.hypot(c.x - x, c.z - z, c.y); a.visible = r < (Math.min(innerWidth, innerHeight) < 600 ? 1100 : 2600); b.visible = r < 900; } },
       dispose() { open.delete(sq); for (const [k, h] of sharp) if (h.sq === sq) { h.tex && h.tex.dispose(); sharp.delete(k); } for (const o of own) { o.dispose(); mats.delete(o); } map.dispose(); if (img.close) img.close(); for (const [, , a, b] of near) { a.dispose(); b.dispose(); } } };
     G.updateMatrixWorld(true); G.matrixAutoUpdate = false; return G;
   }

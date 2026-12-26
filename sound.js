@@ -80,10 +80,11 @@
     enabled: false, make,
     enable() {
       const S = this, AC = window.AudioContext || window.webkitAudioContext; if (!AC) return false; clearTimeout(timer);
-      if (!ctx) { ctx = new AC({ latencyHint: 'playback' }); eng = make(ctx); eng.master.gain.value = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else if (S.enabled) ctx.resume(); }); }
+      if (navigator.audioSession) navigator.audioSession.type = 'playback'; // or an iPhone on silent plays nothing
+      if (!ctx) { ctx = new AC({ latencyHint: 'playback' }); eng = make(ctx); eng.master.gain.value = 0; document.addEventListener('visibilitychange', () => { if (document.hidden) ctx.suspend(); else if (S.enabled) ctx.resume(); }); addEventListener('pointerup', () => { if (S.enabled && ctx.state !== 'running') ctx.resume(); }); } // a call or a locked screen pauses sound until the next touch
       ctx.resume(); eng.master.gain.cancelScheduledValues(ctx.currentTime); eng.master.gain.setTargetAtTime(.62, ctx.currentTime, .4); return S.enabled = true;
     },
-    disable() { this.enabled = false; if (!ctx) return; eng.master.gain.cancelScheduledValues(ctx.currentTime); eng.master.gain.setTargetAtTime(0, ctx.currentTime, .08); timer = setTimeout(() => ctx.suspend(), 500); },
+    disable() { this.enabled = false; if (navigator.audioSession) navigator.audioSession.type = 'auto'; if (!ctx) return; eng.master.gain.cancelScheduledValues(ctx.currentTime); eng.master.gain.setTargetAtTime(0, ctx.currentTime, .08); timer = setTimeout(() => ctx.suspend(), 500); },
     update(state) { if (this.enabled && ctx.state === 'running') eng.update(state); },
   };
 })();

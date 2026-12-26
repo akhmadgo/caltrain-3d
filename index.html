@@ -57,6 +57,7 @@ small{display:block;font-size:14px;font-weight:400;color:var(--dim)}.last small{
 h3{margin:4px 12px 0;font-size:14px;font-weight:600;color:var(--dim)}.later{display:flex;justify-content:space-between;align-items:center;gap:6px;width:100%;min-height:44px;padding:0 12px;font-size:15px;font-variant-numeric:tabular-nums}.later:hover{background:var(--line)}
 #cut{position:absolute;inset:0;display:grid;place-content:center;background:#16202a;color:#fff;font-size:26px;font-weight:750;opacity:0;pointer-events:none;transition:opacity .3s}#cut.on{opacity:1;transition-duration:.1s}
 @media(max-width:820px){#cut{padding-bottom:47vh}}
+#aim{position:absolute;left:12px;right:12px;display:flex;justify-content:space-between;gap:8px;pointer-events:none}#aim button{pointer-events:auto;touch-action:manipulation;display:flex;align-items:center;justify-content:center;gap:8px;min-width:48px;min-height:48px;border-radius:24px;background:#15181bd9;color:#fff;font-weight:600;font-variant-numeric:tabular-nums}#to{padding:0 16px}#to svg{flex:none}#aim button:disabled{opacity:.35}#aim button:active{background:var(--red)}
 .row{display:grid;grid-template-columns:78px 1fr auto;gap:10px;align-items:center;width:100%;min-height:56px;padding:7px 16px;text-align:left;border-top:1px solid var(--line)}
 .row:hover{background:var(--soft)}.row b{font-weight:750;font-size:17px;line-height:1.15}.row time{font-variant-numeric:tabular-nums;font-weight:600;text-align:right}
 .first b{font-size:23px;color:var(--redtext)}
@@ -73,6 +74,7 @@ h3{margin:4px 12px 0;font-size:14px;font-weight:600;color:var(--dim)}.later{disp
 </style></head><body>
 <canvas id="c" aria-label="3D map of the Caltrain line"></canvas>
 <div id="tags"></div>
+<div id="aim" hidden><button id="left" aria-label="Left"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M15 5l-7 7 7 7"/></svg></button><button id="to"><svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M12 20V4M5 11l7-7 7 7"/></svg><span></span></button><button id="right" aria-label="Right"><svg width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"><path d="M9 5l7 7-7 7"/></svg></button></div>
 <div id="cut" aria-hidden="true"></div>
 <section id="panel">
  <header><h1>Caltrain in 3D</h1><button id="when" aria-expanded="false" aria-controls="timebox" title="Change the time">--:--</button>
@@ -86,45 +88,45 @@ h3{margin:4px 12px 0;font-size:14px;font-weight:600;color:var(--dim)}.later{disp
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/loaders/GLTFLoader.js"></script>
 <script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/utils/SkeletonUtils.js"></script>
-<script src="people.js?v=6"></script>
-<script src="crossings.js?v=6"></script>
-<script src="schedule.js?v=6"></script>
-<script src="train.js?v=6"></script>
-<script src="pack.js?v=6"></script>
-<script src="land.js?v=6"></script>
-<script src="lm/palo_alto.js?v=6"></script>
-<script src="lm/san_francisco.js?v=6"></script>
-<script src="lm/22nd_street.js?v=6"></script>
-<script src="lm/bayshore.js?v=6"></script>
-<script src="lm/south_sf.js?v=6"></script>
-<script src="lm/san_bruno.js?v=6"></script>
-<script src="lm/place_MLBR.js?v=6"></script>
-<script src="lm/broadway.js?v=6"></script>
-<script src="lm/burlingame.js?v=6"></script>
-<script src="lm/san_mateo.js?v=6"></script>
-<script src="lm/hayward_park.js?v=6"></script>
-<script src="lm/hillsdale.js?v=6"></script>
-<script src="lm/belmont.js?v=6"></script>
-<script src="lm/san_carlos.js?v=6"></script>
-<script src="lm/redwood_city.js?v=6"></script>
-<script src="lm/menlo_park.js?v=6"></script>
-<script src="lm/california_ave.js?v=6"></script>
-<script src="lm/san_antonio.js?v=6"></script>
-<script src="lm/mountain_view.js?v=6"></script>
-<script src="lm/sunnyvale.js?v=6"></script>
-<script src="lm/lawrence.js?v=6"></script>
-<script src="lm/santa_clara.js?v=6"></script>
-<script src="lm/college_park.js?v=6"></script>
-<script src="lm/sj_diridon.js?v=6"></script>
-<script src="lm/tamien.js?v=6"></script>
-<script src="lm/capitol.js?v=6"></script>
-<script src="lm/blossom_hill.js?v=6"></script>
-<script src="lm/morgan_hill.js?v=6"></script>
-<script src="lm/san_martin.js?v=6"></script>
-<script src="lm/gilroy.js?v=6"></script>
-<script src="stations.js?v=6"></script>
-<script src="trackside.js?v=6"></script>
-<script src="atmosphere.js?v=6"></script>
-<script src="sound.js?v=6"></script>
-<script src="app.js?v=6"></script>
+<script src="people.js?v=7"></script>
+<script src="crossings.js?v=7"></script>
+<script src="schedule.js?v=7"></script>
+<script src="train.js?v=7"></script>
+<script src="pack.js?v=7"></script>
+<script src="land.js?v=7"></script>
+<script src="lm/palo_alto.js?v=7"></script>
+<script src="lm/san_francisco.js?v=7"></script>
+<script src="lm/22nd_street.js?v=7"></script>
+<script src="lm/bayshore.js?v=7"></script>
+<script src="lm/south_sf.js?v=7"></script>
+<script src="lm/san_bruno.js?v=7"></script>
+<script src="lm/place_MLBR.js?v=7"></script>
+<script src="lm/broadway.js?v=7"></script>
+<script src="lm/burlingame.js?v=7"></script>
+<script src="lm/san_mateo.js?v=7"></script>
+<script src="lm/hayward_park.js?v=7"></script>
+<script src="lm/hillsdale.js?v=7"></script>
+<script src="lm/belmont.js?v=7"></script>
+<script src="lm/san_carlos.js?v=7"></script>
+<script src="lm/redwood_city.js?v=7"></script>
+<script src="lm/menlo_park.js?v=7"></script>
+<script src="lm/california_ave.js?v=7"></script>
+<script src="lm/san_antonio.js?v=7"></script>
+<script src="lm/mountain_view.js?v=7"></script>
+<script src="lm/sunnyvale.js?v=7"></script>
+<script src="lm/lawrence.js?v=7"></script>
+<script src="lm/santa_clara.js?v=7"></script>
+<script src="lm/college_park.js?v=7"></script>
+<script src="lm/sj_diridon.js?v=7"></script>
+<script src="lm/tamien.js?v=7"></script>
+<script src="lm/capitol.js?v=7"></script>
+<script src="lm/blossom_hill.js?v=7"></script>
+<script src="lm/morgan_hill.js?v=7"></script>
+<script src="lm/san_martin.js?v=7"></script>
+<script src="lm/gilroy.js?v=7"></script>
+<script src="stations.js?v=7"></script>
+<script src="trackside.js?v=7"></script>
+<script src="atmosphere.js?v=7"></script>
+<script src="sound.js?v=7"></script>
+<script src="app.js?v=7"></script>
 </body></html>

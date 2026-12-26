@@ -15,7 +15,7 @@ async function start(saved) {
 
   // ---- scene
   const R = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
-  R.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.75 : 2)); R.outputEncoding = T.sRGBEncoding; R.debug.checkShaderErrors = false; // asking for errors makes the browser wait for every program
+  R.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.5 : 2)); R.outputEncoding = T.sRGBEncoding; R.debug.checkShaderErrors = false; // asking for errors makes the browser wait for every program
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(38, 1, .3, 600), ctl = new T.OrbitControls(cam, $('c')), aniso = Math.min(phone ? 4 : 8, R.capabilities.getMaxAnisotropy());
   Object.assign(ctl, { enableDamping: true, maxPolarAngle: 1.53, minDistance: .03, maxDistance: 330, zoomSpeed: 1.4 });
   Atmosphere.init(scene, R);
@@ -232,10 +232,30 @@ async function start(saved) {
   function lens() {
     cam.fov = view ? view.fov : 38; const p = $('panel').getBoundingClientRect();
     cam.setViewOffset(W, HH, W > 820 ? -p.right / 2 : 0, W > 820 ? 0 : (HH - p.top) / 2, W, HH);
-    cam.updateProjectionMatrix();
+    cam.updateProjectionMatrix(); const tall = W < 821; R.setScissorTest(tall); if (tall) { const y = Math.max(0, HH - p.top - 24); R.setScissor(0, y, W, HH - y); $('aim').style.bottom = HH - p.top + 10 + 'px'; } // nothing is drawn behind the panel
   }
+  // Phone, on the platform: which way the train is, with arrows to turn
+  let spin = 0; const turn = r => { spin = r; view.auto = false; };
+  // From above: the stretch between two stops lies across the screen, the way the train is going to the right; the arrows move along it
+  let leg = null, slide = null; const legOf = L => clamp(L.at.next, 1, L.t.st.length - 1);
+  function stretch(n) {
+    const L = live.get(trainId); if (!L) return; const st = L.t.st, i = clamp(n, 1, st.length - 1), path = paths[L.t.sh], A = st[i - 1][3], B = st[i][3], pts = [0, .25, .5, .75, 1].map(k => { const p = new T.Vector3(); at(path, A + (B - A) * k, p); return p; }), c = pts[0].clone().add(pts[4]).multiplyScalar(.5), y = Math.atan2(pts[4].x - pts[0].x, pts[4].z - pts[0].z) + Math.PI / 2;
+    const top = $('panel').getBoundingClientRect().top, x1 = W - 78, y1 = top - 90, p0 = cam.position.clone(), t0 = ctl.target.clone(), pos = new T.Vector3(), near = cam.near, far = cam.far; let d = pts[0].distanceTo(pts[4]) * .6;
+    for (let k = 0; k < 50; k++, d *= 1.08) { pos.copy(c).add(v.setFromSphericalCoords(d, .8, y + Math.PI)); cam.position.copy(pos); cam.near = d * .02; cam.far = d * 9; cam.updateProjectionMatrix(); cam.lookAt(c); cam.updateMatrixWorld(); if (pts.every(p => { v.copy(p).project(cam); const x = (v.x + 1) / 2 * W, q = (1 - v.y) / 2 * HH; return x > 78 && x < x1 && q > 50 && q < y1; })) break; }
+    cam.position.copy(p0); cam.near = near; cam.far = far; cam.lookAt(t0); cam.updateMatrixWorld(); sel = null; goal = null; spin = 0; touched = true; stamp = ''; leg = { id: trainId, i, on: i === legOf(L) }; slide = { p0, t0, p1: pos.clone(), t1: c, k: 0 };
+  }
+  function aim() {
+    const box = $('aim'), st = me && stations[me.station], up = page === 'train' && !view, L = W > 820 || !st ? null : up ? live.get(trainId) : view && view.station ? nextTrain(me.station, me.dir) : null, off = !L || !!cutting; if (box.hidden !== off) box.hidden = off; if (off) return null;
+    if (leg && (!up || leg.id !== trainId || sel)) leg = slide = null; const now = up && legOf(L); if (leg && leg.on && leg.i !== now) stretch(now); // keep up when the train passes a stop
+    const e = $('to'), say = (w, deg) => { if (e.lastChild.textContent !== w) e.lastChild.textContent = w; e.firstChild.style.display = deg === null ? 'none' : ''; if (deg !== null) e.firstChild.style.transform = `rotate(${deg.toFixed(0)}deg)`; };
+    $('left').disabled = !!leg && leg.i <= 1; $('right').disabled = !!leg && leg.i >= L.t.st.length - 1; if (up) { say('Train ' + L.t.id, !leg || leg.i === now ? null : leg.i > now ? -90 : 90); return null; }
+    const d = Math.atan2(L.p.x - cam.position.x, L.p.z - cam.position.z) - view.yaw, r = Math.atan2(Math.sin(d), Math.cos(d)), far = cam.position.distanceTo(L.p); say('Train ' + L.t.id + (far < .15 ? ', here' : ', ' + (far / 1.609344).toFixed(1) + ' mi'), -r * 57.2958); return r;
+  }
+  // The first tap on either arrow pulls back to the stretch the train is on; after that they move one stretch at a time
+  const step = n => { const L = live.get(trainId); if (view) turn(-n * Math.PI / 4); else if (L) stretch(leg ? leg.i + n : legOf(L)); };
+  $('left').onclick = () => step(-1); $('right').onclick = () => step(1); $('to').onclick = () => { const r = aim(); if (r !== null) turn(r); else if (page === 'train') { leg = slide = null; chase(trainId); } };
   function size() { W = document.documentElement.clientWidth; HH = document.documentElement.clientHeight; R.setSize(W, HH, false); $('c').style.width = W + 'px'; $('c').style.height = HH + 'px'; cam.aspect = W / HH; lens(); if (!touched) home(); for (const o of [...all, ...live.values()]) o.w = o.h = 0; }
-  addEventListener('resize', size); ctl.addEventListener('start', () => { touched = true; goal = null; });
+  addEventListener('resize', size); ctl.addEventListener('start', () => { touched = true; goal = null; slide = null; });
   const fly = (d, phi) => { goal = { d, n: 110, phi: phi || 1.24 }; touched = true; };
 
   // Straight there: a short fade instead of a flight, held until the ground around the new place has loaded
@@ -252,11 +272,11 @@ async function start(saved) {
   }
 
   // Look around with a drag, zoom with wheel or pinch; pulling back past the widest view lifts off into the orbit view
-  function enter(v) { if (v.train) People.leave(); view = Object.assign({ yaw: 0, pitch: 0, fov: 62, auto: true, from: cam.position.clone(), t: 0 }, v); const l = view.look(); view.yaw = view.gaze = Math.atan2(l.x, l.z); view.pitch = 0; goal = null; touched = true; ctl.enabled = false; document.body.classList.add('pov'); lens(); }
-  function leave() { if (!view) return; People.leave(); const f = new T.Vector3(Math.sin(view.yaw), 0, Math.cos(view.yaw)); ctl.target.copy(cam.position).addScaledVector(f, .03); cam.position.addScaledVector(f, -.02); cam.position.y += .012; view = null; ctl.enabled = true; document.body.classList.remove('pov'); lens(); }
+  function enter(v) { spin = 0; leg = slide = null; if (v.train) People.leave(); view = Object.assign({ yaw: 0, pitch: 0, fov: 62, auto: true, from: cam.position.clone(), t: 0 }, v); const l = view.look(); view.yaw = view.gaze = Math.atan2(l.x, l.z); view.pitch = 0; goal = null; touched = true; ctl.enabled = false; document.body.classList.add('pov'); lens(); }
+  function leave() { if (!view) return; spin = 0; People.leave(); const f = new T.Vector3(Math.sin(view.yaw), 0, Math.cos(view.yaw)); ctl.target.copy(cam.position).addScaledVector(f, .03); cam.position.addScaledVector(f, -.02); cam.position.y += .012; view = null; ctl.enabled = true; document.body.classList.remove('pov'); lens(); }
   function nextTrain(id, dir) { for (const c of calls(id, dir, dayTrips)) if (c.s + 20 >= sec && live.has(c.t.id)) return live.get(c.t.id); return null; }
   function both(now) { // rise until the stop and the train are both in frame
-    const st = stations[me.station], L = page === 'train' ? live.get(trainId) : nextTrain(me.station, me.dir); if (view) leave(); stamp = '';
+    const st = stations[me.station], L = page === 'train' ? live.get(trainId) : nextTrain(me.station, me.dir); if (view) leave(); stamp = ''; leg = slide = null;
     if (!L) { sel = { kind: 'station', id: st.id }; return fly(2.5, 1); }
     sel = null; goal = { d: clamp(L.p.distanceTo(st.p) * 1.7, .7, 90), n: 150, phi: 1, mid: () => L.p.clone().add(st.p).multiplyScalar(.5) }; touched = true;
     if (now) { goal = null; cut('', null, () => { // your stop ahead, the train below, backing off until both are clear of the edges and the panel
@@ -311,18 +331,21 @@ async function start(saved) {
       const path = paths[t.sh], n = L.cars.length, len = n * Train.PITCH, max = end(t.sh); at(path, p.d, L.p);
       L.speed = L.at ? Math.abs(p.d - L.at.d) / Math.max(1e-3, dt) : 0; L.at = p; L.seen = ms;
       // True size up close. In wide views a train would be under a pixel, so it is drawn larger.
-      const want = view ? 1 : clamp(44 * wpp * cam.position.distanceTo(L.p) * 1000 / len, 1, 26), k = L.k = cam.position.distanceTo(L.p) < 1.2 ? 1 : want, half = Math.min(len * k / 2, max / 2);
+      const want = view ? 1 : clamp((leg ? 84 : phone ? 60 : 44) * wpp * cam.position.distanceTo(L.p) * 1000 / len, 1, 26), k = L.k = cam.position.distanceTo(L.p) < 1.2 ? 1 : want, half = Math.min(len * k / 2, max / 2);
       const head = L.head = clamp(p.d + half, half * 2, max - 2), lift = k > 2;
       L.cars.forEach((m, i) => {
         const mid = head - (i + .5) * Train.PITCH * k; at(path, mid + 8.4 * k, a); at(path, mid - 8.4 * k, b);
         const dx = a.x - b.x, dz = a.z - b.z, l = Math.hypot(dx, dz) || 1, o = (k - 1) * 2.2 / 1000; let y = (a.y + b.y) / 2; if (lift) y = Math.max(y, wide(a.x, a.z) + .008);
-        m.scale.setScalar(k / 1000); m.position.set((a.x + b.x) / 2 - dz / l * o, y, (a.z + b.z) / 2 + dx / l * o); m.lookAt(m.position.x + dx, m.position.y + (lift ? 0 : a.y - b.y), m.position.z + dz);
+        const fat = leg && k > 2 ? 3.2 : 1; m.scale.set(k * fat / 1000, k * fat / 1000, k / 1000); // a train is long and thin: from high up it is drawn wider
+        m.position.set((a.x + b.x) / 2 - dz / l * o, y, (a.z + b.z) / 2 + dx / l * o); m.lookAt(m.position.x + dx, m.position.y + (lift ? 0 : a.y - b.y), m.position.z + dz);
         if (view && view.train === t.id) m.visible = i > 0; else m.visible = true;
       });
       const on = !!(sel && sel.kind === 'train' && sel.id === t.id); if (on !== L.on) { L.on = on; L.el.setAttribute('aria-pressed', on); }
     }
     for (const [id, L] of live) if (L.seen !== ms) drop(id, L);
 
+    if (spin) { const q = still.matches || Math.abs(spin) < .002 ? spin : spin * Math.min(1, dt * 7); spin -= q; if (view) view.yaw += q; }
+    if (slide) { slide.k = still.matches ? 1 : Math.min(1, slide.k + dt / .9); const q = slide.k * slide.k * (3 - 2 * slide.k); cam.position.lerpVectors(slide.p0, slide.p1, q); ctl.target.lerpVectors(slide.t0, slide.t1, q); if (slide.k === 1) slide = null; }
     if (view) {
       const e = view.eye(v); if (!e) out(); else {
         view.t = Math.min(1, view.t + dt / .7); const s = still.matches ? 1 : view.t * view.t * (3 - 2 * view.t); cam.position.copy(view.from).lerp(v, s);
@@ -363,7 +386,7 @@ async function start(saved) {
       const hide = (view && (!o.cars || dd < .25 || dd > 4)) || (near && !view && o.rank === 90) || v.z > 1 || x < 2 || y < 2 || r[2] > W - 2 || r[3] > HH || used.some(u => r[0] < u[2] + 2 && r[2] > u[0] - 2 && r[1] < u[3] && r[3] > u[1]);
       if (!hide) used.push(r); tag(o, x, y, hide);
     }
-{ const w = isNow ? hm(sec) : new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) + ', ' + hm(sec); if ($('when').textContent !== w) $('when').textContent = w; } draw(); R.render(scene, cam);
+{ const w = isNow ? hm(sec) : new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) + ', ' + hm(sec); if ($('when').textContent !== w) $('when').textContent = w; } draw(); aim(); R.render(scene, cam);
   }
   function drop(id, L) { L.cars.forEach(c => scene.remove(c)); L.el.remove(); live.delete(id); if (view && view.train === id) out(); }
 

@@ -156,6 +156,7 @@ vec3 CustomToneMapping( vec3 c ) { c *= toneMappingExposure; float p = max( c.r,
     pts.frustumCulled = false; pts.renderOrder = -1000; pts.matrixAutoUpdate = false; return pts;
   };
 
+  const texels = Math.min(innerWidth, innerHeight) < 600 ? 1024 : 2048; // phones get a lighter shadow
   let scene, R, fog, light, hemi, stars, pm, envScene, envRT = null, envAt = -1e9, envKey = null, solved = [999, 9], solvedAt = 0, dip = 0, tick = 0, anchor = null, wide = false, shadowOn = null;
   const X = V(), Y = V(), c3 = V(), dirL = new T.Vector3(0, 1, 0), S0 = 2.6, sm = [0, 0, 0];
   // radiance near the horizon in a compass direction, matching the shader
@@ -172,7 +173,7 @@ vec3 CustomToneMapping( vec3 c ) { c *= toneMappingExposure; float p = max( c.r,
       const dome = env => { const m = new T.Mesh(new T.SphereGeometry(1, 48, 32), domeMat(env)); m.frustumCulled = false; m.renderOrder = 1000; m.matrixAutoUpdate = false; return m; };
       this.dome = dome(0); this.stars = stars = starField(); hemi = this.hemi = new T.HemisphereLight(0xffffff, 0x888888, 1); light = this.light = new T.DirectionalLight(0xffffff, 1);
       // castShadow never changes: toggling it would recompile every material. "Off" parks the shadow box away from everything.
-      light.castShadow = true; light.shadow.mapSize.set(2048, 2048); light.shadow.radius = 1.6; light.shadow.bias = -.00004; light.shadow.normalBias = .00006; light.shadow.autoUpdate = false; tick = 0;
+      light.castShadow = true; light.shadow.mapSize.set(texels, texels); light.shadow.radius = 1.6; light.shadow.bias = -.00004; light.shadow.normalBias = .00006; light.shadow.autoUpdate = false; tick = 0;
       scene.add(this.dome, stars, hemi, light, light.target); envScene = new T.Scene(); envScene.add(dome(1)); pm = new T.PMREMGenerator(R);
     },
     update({ ms, camera, target, distance }) {
@@ -210,7 +211,7 @@ vec3 CustomToneMapping( vec3 c ) { c *= toneMappingExposure; float p = max( c.r,
       const cam = light.shadow.camera, s = wide ? .42 : .21;
       if (on) {
         if (!anchor || anchor.distanceTo(target) > .15) anchor = target.clone();
-        X.set(0, 1, 0).cross(dirL).normalize(); Y.crossVectors(dirL, X); const tx = 2 * s / 2048, q = c3.copy(target).sub(anchor), a = Math.round(q.dot(X) / tx) * tx, b = Math.round(q.dot(Y) / tx) * tx, z = q.dot(dirL);
+        X.set(0, 1, 0).cross(dirL).normalize(); Y.crossVectors(dirL, X); const tx = 2 * s / texels, q = c3.copy(target).sub(anchor), a = Math.round(q.dot(X) / tx) * tx, b = Math.round(q.dot(Y) / tx) * tx, z = q.dot(dirL);
         light.target.position.copy(anchor).addScaledVector(X, a).addScaledVector(Y, b).addScaledVector(dirL, z); light.position.copy(light.target.position).addScaledVector(dirL, 1);
         if (cam.right !== s) { cam.left = cam.bottom = -s; cam.right = cam.top = s; cam.near = .01; cam.far = 2; cam.updateProjectionMatrix(); tick = 0; }
         if (tick++ % 2 === 0) light.shadow.needsUpdate = true; // every other frame is enough, and halves the cost
