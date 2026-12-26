@@ -4,7 +4,7 @@ A 3D map of the Caltrain line from San Francisco to Gilroy. Stand on a platform 
 
 **Live page:** https://akhmadgo.github.io/caltrain-3d/
 
-Trains use live positions and predicted times from 511.org when they are available, and the published timetable otherwise. This is an unofficial project and is not run by or connected to Caltrain.
+Trains use live positions and predicted times from 511.org when they are available, and the published timetable otherwise. A train's own GPS position is compared with the timetable, so a late or stopped train shows up even while its prediction still says on time. This is an unofficial project and is not run by or connected to Caltrain.
 
 ## Run it
 
