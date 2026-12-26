@@ -143,26 +143,26 @@
   // ---------- departure boards: LED matrix drawn small, then masked into dots
   const HEAD = { N: 'Northbound', S: 'Southbound', '': 'Departures', big: 'Departures' };
   const AMBER = '#ffb02e', PALE = '#fff3dc';
-  function drawBoard(b, key, data) {
-    const big = key === 'big', w = big ? 340 : 256, h = big ? 170 : 128, k = big ? 3 : 4, rows = !data ? null : key === 'N' ? data.nb || data.rows : key === 'S' ? data.sb || data.rows : data.rows, sig = JSON.stringify([data && data.clock, rows && rows.slice(0, big ? 6 : 3)]);
+  function drawBoard(b, key, data) { // drawn at full size so the times stay sharp; the big board lists both directions
+    const big = key === 'big', rows = (!data ? [] : key === 'N' ? data.nb || data.rows : key === 'S' ? data.sb || data.rows : data.rows).slice(0, big ? 5 : 3), sig = JSON.stringify([data && data.clock, rows]);
     if (sig === b.sig) return false; b.sig = sig;
-    const s = b.small || (b.small = canvas(w, h)), g = s.getContext('2d'), F = (px, wt = 700) => `${wt} ${px}px "Helvetica Neue",Helvetica,Arial,sans-serif`; g.fillStyle = '#000'; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic';
+    const w = b.canvas.width, h = b.canvas.height, g = b.canvas.getContext('2d'), F = (px, wt = 700) => `${wt} ${px}px "Archivo Variable","Helvetica Neue",Helvetica,Arial,sans-serif`; g.fillStyle = '#050607'; g.fillRect(0, 0, w, h); g.textBaseline = 'alphabetic';
     const put = (t, x, y, f, col, al = 'left', mw = w) => { if (t == null || t === '') return; g.font = f; g.fillStyle = col; g.textAlign = al; g.fillText(String(t), x, y, mw); };
+    const TONE = { late: '#ff7468', ok: '#74e39a', plan: '#b9c0c6' };
     if (data) {
-      put(data.clock, w - 4, 16, F(17), PALE, 'right', w * .45);
-      if (!rows || !rows.length) put('No more trains today', w / 2, h / 2 + 12, F(big ? 28 : 23), AMBER, 'center', w - 10);
-      else {
-        put(HEAD[key], 4, 16, F(17), PALE, 'left', w * .5); g.fillStyle = '#7a5312'; g.fillRect(0, 20, w, 1);
-        if (big) { const X = [4, 74, 112, 218, 336]; ['Time', 'Train', 'To', 'Type', 'Status'].forEach((t, i) => put(t, X[i], 32, F(10), PALE, i === 4 ? 'right' : 'left')); rows.slice(0, 6).forEach((r, i) => { const y = 51 + i * 22.5; put(r.time, X[0], y, F(17), AMBER, 'left', 66); put(r.train, X[1], y, F(17), AMBER, 'left', 34); put(r.to, X[2], y, F(17), AMBER, 'left', 102); put(r.type, X[3], y, F(15), AMBER, 'left', 72); put(r.status, X[4], y, F(15), PALE, 'right', 44); }); }
-        else rows.slice(0, 3).forEach((r, i) => { const y = 38 + i * 36; put(r.time, 4, y, F(19), AMBER, 'left', 82); put(r.to, 90, y, F(19), AMBER, 'left', 162); put('Train ' + r.train, 4, y + 14, F(13), PALE, 'left', 78); put(r.type, 90, y + 14, F(13), PALE, 'left', 100); put(r.status, 252, y + 14, F(13), PALE, 'right', 58); });
-      }
+      put(big ? 'Departures' : HEAD[key], 24, 62, F(50), '#fff', 'left', w * .6); put(data.clock, w - 24, 62, F(50), '#fff', 'right', w * .38); g.fillStyle = '#3a4046'; g.fillRect(24, 84, w - 48, 3);
+      if (!rows.length) put('No more trains today', w / 2, h / 2 + 40, F(64), AMBER, 'center', w - 60);
+      const step = (h - 92) / (big ? 5 : 3), k = big ? .66 : 1;
+      rows.forEach((r, i) => { const y = 92 + step * i, a = y + step * .5, c = y + step * .87; put(r.time, 24, a, F(70 * k), AMBER, 'left', 330); put(big ? r.to : r.wait, w - 24, a, F(70 * k), '#fff', 'right', big ? 620 : 560);
+        put('Train ' + r.train + (big ? ', ' + r.wait : ' to ' + r.to), 24, c, F(38 * k, 600), '#d4d9dd', 'left', 600); put(r.status, w - 24, c, F(42 * k), TONE[r.tone] || TONE.plan, 'right', 340); });
     }
-    const c = b.canvas, q = c.getContext('2d'); q.globalCompositeOperation = 'source-over'; q.imageSmoothingEnabled = false; q.drawImage(s, 0, 0, w * k, h * k);
-    q.globalCompositeOperation = 'lighter'; q.globalAlpha = .35; q.drawImage(s, 0, 0, w * k, h * k); q.globalAlpha = 1; // lift thin strokes
-    q.globalCompositeOperation = 'source-over'; q.fillStyle = 'rgba(0,0,0,.62)'; for (let i = 0; i < w; i++) q.fillRect(i * k + k - 1, 0, 1, h * k); for (let i = 0; i < h; i++) q.fillRect(0, i * k + k - 1, w * k, 1);
     b.tex.needsUpdate = true; b.draws = (b.draws || 0) + 1; return true;
   }
-  function boardMat(key) { const big = key === 'big', c = canvas(big ? 1020 : 1024, big ? 510 : 512), t = new T.CanvasTexture(c); t.anisotropy = 8; t.encoding = T.sRGBEncoding; const b = { canvas: c, tex: t, sig: null, mat: new T.MeshBasicMaterial({ map: t, toneMapped: false }) }; return b; }
+  let elseM = null; const elsewhere = () => { // top half is read from the northbound platform, bottom half from the southbound one
+    if (elseM) return elseM; const c = canvas(1024, 684), g = c.getContext('2d'), t = new T.CanvasTexture(c); t.encoding = T.sRGBEncoding; t.anisotropy = 8;
+    [['Southbound trains', 'to San Jose'], ['Northbound trains', 'to San Francisco']].forEach(([a, d], i) => { const y = i * 342; g.fillStyle = '#f5f5f2'; g.fillRect(0, y, 1024, 342); g.fillStyle = '#c8202e'; g.fillRect(0, y + 214, 1024, 128); g.textAlign = 'center'; g.font = '700 104px "Helvetica Neue",Helvetica,Arial,sans-serif'; g.fillStyle = '#15181b'; g.fillText(a, 512, y + 108, 980); g.font = '600 72px "Helvetica Neue",Helvetica,Arial,sans-serif'; g.fillText(d, 512, y + 190, 980); g.font = '700 88px "Helvetica Neue",Helvetica,Arial,sans-serif'; g.fillStyle = '#fff'; g.fillText('Use other platform', 512, y + 308, 980); });
+    return elseM = new T.MeshStandardMaterial({ map: t, roughness: .6, metalness: 0, envMapIntensity: .5 }); };
+  function boardMat(key) { const big = key === 'big', c = canvas(1024, 512), t = new T.CanvasTexture(c); t.anisotropy = 8; t.encoding = T.sRGBEncoding; const b = { canvas: c, tex: t, sig: null, mat: new T.MeshBasicMaterial({ map: t, toneMapped: false }) }; return b; }
 
   // ---------- buildings
   const cellUV = i => [(i % 4) / 4 + .001, .5 - (i >> 2) * .5 + .002, (i % 4 + 1) / 4 - .001, 1 - (i >> 2) * .5 - .002];
@@ -274,9 +274,13 @@
     const st = boards[id] || (boards[id] = { data: null, inst: new Set() }), B = {}, face = (f, key, w, h, y0, d) => { const m = 'board' + key; B[key] = B[key] || boardMat(key); for (const s of [1, -1]) if (s > 0 || key !== 'big') b.quad(m, f(d * s, y0, w / 2 * s), f(d * s, y0, -w / 2 * s), f(d * s, y0 + h, -w / 2 * s), f(d * s, y0 + h, w / 2 * s)); }, ink = lin('#0f1113');
     for (const [x, z, a, w, d] of D.boards) { const q = [x - ox, z - oz], f = fr(q[0], TOP(q), q[1], a), h = w / 2, y0 = 2.5, m = .07; b.box('paint', f, -.13, .13, y0 - m, y0 + h + m, -w / 2 - m, w / 2 + m, ink); b.box('paint', f, -.3, .3, y0 + h + m, y0 + h + m + .035, -w / 2 - m, w / 2 + m, ink); b.lathe('paint', f, 0, 0, [[.16, 0], [.16, .06], [.065, .08], [.065, y0]], 10, ink); face(f, d, w, h, y0, .14); }
     if (D.big.length) { const [x, z, a] = D.big, q = [x - ox, z - oz], f = fr(q[0], TOP(q), q[1], a), sf = id === 'san_francisco', w = sf ? 5.2 : 4.6, h = w / 2, y0 = sf ? 2.9 : 2.35, o = sf ? 1.35 : 0; const g = (u, k, v) => f(u + o, k, v); b.box('paint', g, -.22, .1, y0 - .12, y0 + h + .12, -w / 2 - .12, w / 2 + .12, ink); b.box('paint', g, -.22, .4, y0 + h + .12, y0 + h + .17, -w / 2 - .12, w / 2 + .12, ink); if (sf) for (const v of [-w / 2 + .3, w / 2 - .3]) b.box('paint', g, -.12, .0, 0, y0, v - .06, v + .06, ink); face(g, 'big', w, h, y0, .11); }
-    const sign = signs(D.name), group = new T.Group(), extra = { sign, ...X }; for (const k in B) extra['board' + k] = B[k].mat;
+    const sign = signs(D.name), group = new T.Group(), extra = { sign, other: elsewhere(), ...X }; for (const k in B) extra['board' + k] = B[k].mat;
+    // on the fence, facing each platform: which trains leave from the other one
+    const spot = k => { const q = D.stand.find(q => q.dir === k); return q && [q.pos[0] - ox, q.pos[2] - oz]; }, sN = spot('N'), sS = spot('S');
+    const other = (p, q, f) => { if (!sN || !sS) return; const nx = p[1] - q[1], nz = q[0] - p[0], on = c => (c[0] - p[0]) * nx + (c[1] - p[1]) * nz, a = on(sN), c = on(sS); if (a * c >= 0) return; // both directions share this side
+      for (const s of [1, -1]) { const north = a * s > 0, v = north ? .5 : 0, t = .06 * s; b.quad('other', f(1.2 - 1.05 * s, .52, t), f(1.2 + 1.05 * s, .52, t), f(1.2 + 1.05 * s, 1.22, t), f(1.2 - 1.05 * s, 1.22, t), [0, v, 1, v + .5]); } };
     // picket fence between the tracks, with a caution sign every so often
-    const pan = []; for (const l0 of D.fence || D.pickets) { const l = rel(l0), cum = [0]; for (let i = 1; i < l.length; i++) cum.push(cum[i - 1] + Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1])); const at = d => { let i = 1; while (i < l.length - 1 && cum[i] < d) i++; const t = (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return [l[i - 1][0] + (l[i][0] - l[i - 1][0]) * t, l[i - 1][1] + (l[i][1] - l[i - 1][1]) * t]; }; for (let d = 0, n = 0; d + 2.4 < cum[cum.length - 1]; d += 2.4, n++) { const p = at(d), q = at(d + 2.4); pan.push([p, q]); if (n % 14 === 7) { const f = fr(p[0], Y(p) - .45, p[1], Math.atan2(q[1] - p[1], q[0] - p[0])); for (const s of [1, -1]) b.quad('sign', f(1.2 - .4 * s, .42, .03 * s), f(1.2 + .4 * s, .42, .03 * s), f(1.2 + .4 * s, 1.0, .03 * s), f(1.2 - .4 * s, 1.0, .03 * s), uvr('warn')); } } }
+    const pan = []; for (const l0 of D.fence || D.pickets) { const l = rel(l0), cum = [0]; for (let i = 1; i < l.length; i++) cum.push(cum[i - 1] + Math.hypot(l[i][0] - l[i - 1][0], l[i][1] - l[i - 1][1])); const at = d => { let i = 1; while (i < l.length - 1 && cum[i] < d) i++; const t = (d - cum[i - 1]) / (cum[i] - cum[i - 1] || 1); return [l[i - 1][0] + (l[i][0] - l[i - 1][0]) * t, l[i - 1][1] + (l[i][1] - l[i - 1][1]) * t]; }; for (let d = 0, n = 0; d + 2.4 < cum[cum.length - 1]; d += 2.4, n++) { const p = at(d), q = at(d + 2.4); pan.push([p, q]); if (n % 7 === 3) other(p, q, fr(p[0], Y(p) - .45, p[1], Math.atan2(q[1] - p[1], q[0] - p[0]))); if (n % 14 === 7) { const f = fr(p[0], Y(p) - .45, p[1], Math.atan2(q[1] - p[1], q[0] - p[0])); for (const s of [1, -1]) b.quad('sign', f(1.2 - .4 * s, .42, .03 * s), f(1.2 + .4 * s, .42, .03 * s), f(1.2 + .4 * s, 1.0, .03 * s), f(1.2 - .4 * s, 1.0, .03 * s), uvr('warn')); } } }
     b.meshes(group, extra); const inst = [], mt = new T.Matrix4(), qt = new T.Quaternion(), e = new T.Euler();
     const add = (geo, mat, list, f) => { if (!list.length) return; const m = new T.InstancedMesh(geo, mat, list.length); list.forEach((v, i) => m.setMatrixAt(i, f(v))); m.instanceMatrix.needsUpdate = true; m.frustumCulled = false; m.castShadow = m.receiveShadow = true; inst.push(m); group.add(m); };
     add(picket(), M.paint, pan, ([p, q]) => { const y = Y(p), y2 = Y(q), L = Math.hypot(q[0] - p[0], q[1] - p[1]); return mt.compose(new T.Vector3(p[0], y - .45, p[1]), qt.setFromEuler(e.set(0, -Math.atan2(q[1] - p[1], q[0] - p[0]), Math.atan2(y2 - y, L), 'YXZ')), new T.Vector3(L / 2.4, 1, 1)); });

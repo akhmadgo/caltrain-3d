@@ -47,8 +47,9 @@
       setTimeout(() => g.disconnect(), 8000); };
 
     const seen = new Map(); let last = -1, lastHorn = -1e9, lastChime = -1e9;
-    const update = ({ night: nf = 0, trains = [], atPlatform = false }) => {
+    let rung = 0; const update = ({ bell = null, night: nf = 0, trains = [], atPlatform = false }) => {
       const now = ctx.currentTime, dt = now - last; if (dt < .05) return; last = now;
+      if (bell !== null && bell < 700 && now - rung > .3) { rung = now; const g = G(.16 / (1 + (bell / 45) ** 1.5), master); ping(1180, now + .01, .42, .6, g); ping(1570, now + .01, .25, .25, g); setTimeout(() => g.disconnect(), 900); }
       glide(night.gain, .012 * nf, .8); glide(town.gain, .08 - .03 * nf, 1);
       const near = trains.filter(t => t.distance < 900).sort((a, b) => a.distance - b.distance).slice(0, VOICES);
       for (const v of voices) if (v.id !== null && !near.some(t => t.id === v.id)) { v.id = null; glide(v.bus.gain, 0, .3); }

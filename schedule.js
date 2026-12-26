@@ -32,6 +32,8 @@
     let next = first >= 0 ? first : ahead, by = 'times'; if (next < 0) next = n - 1; if (ahead > 0 && ahead > next) next = ahead;
     late = first >= 0 ? st[next][1] - base[next][1] : 0;
     if (gps !== null && (first < 0 || gps > late + 90)) { const add = gps - late; for (let i = next; i < n; i++) { st[i][1] += add; st[i][2] += add; } late = gps; by = 'gps'; }
+    for (let i = next; i < n; i++) { st[i][1] = Math.max(st[i][1], base[i][1]); st[i][2] = Math.max(st[i][2], base[i][2]); } // trains do not leave ahead of the timetable, though the feed often says so
+    late = Math.max(late, 0);
     const now = f ? f.sec : Infinity; for (let i = next - 1; i >= 0; i--) { const cap = Math.min(now - 1, st[i + 1][1] - 20); st[i][2] = Math.min(st[i][2] + late, cap); st[i][1] = Math.min(st[i][1] + late, st[i][2]); }
     for (let i = 1; i < n; i++) { st[i][1] = Math.max(st[i][1], st[i - 1][2] + 20); st[i][2] = Math.max(st[i][2], st[i][1]); }
     return { st, late, by, fix: f && next > 0 ? { sec: f.sec, d: Math.min(Math.max(f.d, base[next - 1][3]), base[next][3]), next, held: !!f.held } : null };

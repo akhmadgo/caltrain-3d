@@ -15,7 +15,7 @@ async function start(saved) {
 
   // ---- scene
   const R = new T.WebGLRenderer({ canvas: $('c'), antialias: true, powerPreference: 'high-performance' });
-  R.setPixelRatio(Math.min(devicePixelRatio, 1.5)); R.outputEncoding = T.sRGBEncoding;
+  R.setPixelRatio(Math.min(devicePixelRatio, phone ? 1.75 : 2)); R.outputEncoding = T.sRGBEncoding; R.debug.checkShaderErrors = false; // asking for errors makes the browser wait for every program
   const scene = new T.Scene(), cam = new T.PerspectiveCamera(38, 1, .3, 600), ctl = new T.OrbitControls(cam, $('c')), aniso = Math.min(phone ? 4 : 8, R.capabilities.getMaxAnisotropy());
   Object.assign(ctl, { enableDamping: true, maxPolarAngle: 1.53, minDistance: .03, maxDistance: 330, zoomSpeed: 1.4 });
   Atmosphere.init(scene, R);
@@ -41,13 +41,30 @@ async function start(saved) {
   const wideM = new T.MeshStandardMaterial({ map: tex(ground, true), normalMap: tex(normal), normalMapType: T.ObjectSpaceNormalMap, roughness: 1, metalness: 0, envMapIntensity: .3 });
   wideM.onBeforeCompile = s => { s.uniforms.holes = { value: holeT }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D holes;').replace('#include <map_fragment>', 'if(texture2D(holes,vUv).r>.5)discard;\n#include <map_fragment>'); };
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(new T.BufferAttribute(idx, 1)); g.computeVertexNormals();
-  scene.add(new T.Mesh(g, wideM));
+  { // in 16 x 16 pieces, so only the land in view is drawn
+    const n = 16, step = Math.ceil((GRID - 1) / n), p = new T.Vector3();
+    for (let bj = 0; bj < GRID - 1; bj += step) for (let bi = 0; bi < GRID - 1; bi += step) {
+      const I = [], box = new T.Box3(), i1 = Math.min(GRID - 1, bi + step), j1 = Math.min(GRID - 1, bj + step);
+      for (let j = bj; j <= j1; j++) for (let i = bi; i <= i1; i++) { const k = j * GRID + i; box.expandByPoint(p.fromArray(pos, k * 3)); if (i < i1 && j < j1) I.push(k, k + GRID, k + 1, k + 1, k + GRID, k + GRID + 1); }
+      const q = new T.BufferGeometry(); for (const a of ['position', 'uv', 'normal']) q.setAttribute(a, g.attributes[a]); q.setIndex(new T.BufferAttribute(new Uint32Array(I), 1)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new T.Sphere());
+      const m = new T.Mesh(q, wideM); m.matrixAutoUpdate = false; scene.add(m);
+    }
+  }
 
   // ---- detailed squares: load around the view, let go of distant ones
-  const keepN = phone ? 4 : 7; let busy = 0;
+  const keepN = phone ? 4 : 7; let busy = 0, pin = null;
+  // While someone is still choosing a stop, get the likeliest one ready: its ground, people and every drawing program, one small piece per frame
+  async function warm(id) {
+    if (navigator.connection && navigator.connection.saveData) return; const s = stations[id].p, k = sqKey(s.x, s.z), [x, y] = k.split('-').map(Number); if (!squares.some(q => q[0] === x && q[1] === y)) return; pin = { k, x, y };
+    const people = await People.preload().catch(() => []); for (let i = 0; i < 100 && !(tiles.get(k) && tiles.get(k).done); i++) await new Promise(r => setTimeout(r, 100)); if (cutting || view) return;
+    const list = new Map(), add = o => { if (o.material) for (const m of [].concat(o.material)) { const q = m.uuid + !!o.isInstancedMesh + !!o.isSkinnedMesh; if (!list.has(q)) list.set(q, o); } }; for (const o of [scene, ...people]) o.traverse(add); const st = build(id); if (st) st.traverse(add);
+    const real = scene.traverse; for (const o of list.values()) { if (view) return; await new Promise(requestAnimationFrame); scene.traverse = f => f(o); try { R.compile(scene, cam); for (const m of [].concat(o.material)) for (const t of ['map', 'normalMap', 'roughnessMap']) if (m[t] && m[t].image) R.initTexture(m[t]); } finally { delete scene.traverse; if (scene.traverse !== real) scene.traverse = real; } }
+  }
+  const fetched = new Set(), ahead = () => { for (const d of dirs(me.station)) { const c = nextCall(me.station, d), L = c && live.get(c.t.id); if (!L) continue; const k = sqKey(L.p.x, L.p.z), [x, y] = k.split('-').map(Number); if (fetched.has(k) || !squares.some(q => q[0] === x && q[1] === y)) continue; fetched.add(k); fetch('pk/' + k + '.bin', { priority: 'low' }).then(r => r.arrayBuffer()).catch(() => fetched.delete(k)); } };
   function stream() {
     const low = cam.position.y < 6 || view, a = ctl.target, b = cam.position, far = (s, p) => Math.hypot(s.x - p.x, s.z - p.z);
-    const want = low ? squares.map(([x, y]) => { const s = { x: ((x + .5) / 4 - 330) / 8 * SIZE, z: ((y + .5) / 4 - 794) / 8 * SIZE }; return { k: x + '-' + y, x, y, d: view ? far(s, b) : Math.min(far(s, a), far(s, b) + 1) }; }).filter(s => s.d < 7).sort((p, q) => p.d - q.d).slice(0, keepN) : [];
+    const want = low ? squares.map(([x, y]) => { const s = { x: ((x + .5) / 4 - 330) / 8 * SIZE, z: ((y + .5) / 4 - 794) / 8 * SIZE }; return { k: x + '-' + y, x, y, d: view ? far(s, b) : Math.min(far(s, a), far(s, b) + 1) }; }).filter(s => s.d < 7).sort((p, q) => p.d - q.d).slice(0, keepN) : pin ? [pin] : [];
+    for (const t of tiles.values()) if (t.done && t.land && t.land.visible !== !!low) { t.land.visible = !!low; if (t.track) t.track.visible = !!low; mark(t, low ? 255 : 0); }
     const ok = new Set(want.map(w => w.k));
     for (const [k, t] of tiles) if (!ok.has(k) && t.done) { tiles.delete(k); mark(t, 0); for (const o of [t.land, t.track]) if (o) { scene.remove(o); o.userData.dispose(); } }
     for (const w of want) { if (busy >= 2) break; if (tiles.has(w.k)) continue; busy++; const t = { x: w.x, y: w.y }; tiles.set(w.k, t);
@@ -87,9 +104,9 @@ async function start(saved) {
   }
   function build(id) { if (!built.has(id)) { try { const o = place(Stations.build(id)); scene.add(o); built.set(id, o); boards(id); } catch (e) { console.warn('station', id, e.message); built.set(id, null); } } return built.get(id); }
   const stands = id => { const o = build(id); return o ? o.userData.stand : []; };
-  function nearStations() { for (const s of Object.values(stations)) { const d = s.p.distanceTo(cam.position), on = d < 3.2 || (sel && sel.id === s.id); if (on) build(s.id); else if (d > 5 && built.has(s.id)) { const o = built.get(s.id); built.delete(s.id); if (o) { scene.remove(o); o.userData.dispose(); } } } }
+  function nearStations() { for (const s of Object.values(stations)) { const d = s.p.distanceTo(cam.position), on = d < 1.8 || (sel && sel.id === s.id); if (on) build(s.id); else if (d > 2.6 && !(pin && !view && pin.k === sqKey(s.p.x, s.p.z)) && built.has(s.id)) { const o = built.get(s.id); built.delete(s.id); if (o) { scene.remove(o); o.userData.dispose(); } } } }
   function boards(id) {
-    const rows = [], nowS = sec; for (const t of dayTrips) { const i = t.st.findIndex(s => s[0] === id); if (i < 0 || i === t.st.length - 1) continue; const s = t.st[i]; if (s[2] + 20 < nowS) continue; rows.push({ s: s[1], dir: t.dir, train: t.id, to: endName(t), type: kind(t), time: hm(s[1]), status: t.rt ? (Math.round(t.late / 60) >= 2 ? '+' + Math.round(t.late / 60) + ' min' : 'On time') : 'Sched' }); }
+    const rows = [], nowS = sec; for (const t of dayTrips) { const i = t.st.findIndex(s => s[0] === id); if (i < 0 || i === t.st.length - 1) continue; const s = t.st[i]; if (s[2] + 20 < nowS) continue; rows.push({ s: s[2], wait: wait(s[2]), tone: !t.rt ? 'plan' : t.late >= 90 ? 'late' : 'ok', dir: t.dir, train: t.id, to: endName(t), type: kind(t), time: hm(s[2]), status: t.rt ? punct(t) : 'Timetable' }); }
     rows.sort((a, b) => a.s - b.s); const top = l => l.slice(0, 6); Stations.setBoard && Stations.setBoard(id, { clock: hm(sec), rows: top(rows), nb: top(rows.filter(r => r.dir === 0)), sb: top(rows.filter(r => r.dir !== 0)) });
   }
 
@@ -108,7 +125,7 @@ async function start(saved) {
 
   // ---- live trains: positions and predicted times from 511.org, through a small server that holds the key
   const FEED = (location.hostname === 'localhost' && new URLSearchParams(location.search).get('feed')) || document.querySelector('meta[name=live-feed]').content; let feed = null, feedOn = false;
-  function project(path, x, z) { let m = 1e9, d = 0; for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i], ex = b[0] - a[0], ez = b[2] - a[2], k = clamp(((x - a[0]) * ex + (z - a[2]) * ez) / (ex * ex + ez * ez || 1), 0, 1), q = Math.hypot(a[0] + ex * k - x, a[2] + ez * k - z); if (q < m) { m = q; d = a[3] + (b[3] - a[3]) * k; } } return m < 300 ? d : null; }
+  function project(path, x, z, reach = 300) { let m = 1e9, d = 0; for (let i = 1; i < path.length; i++) { const a = path[i - 1], b = path[i], ex = b[0] - a[0], ez = b[2] - a[2], k = clamp(((x - a[0]) * ex + (z - a[2]) * ez) / (ex * ex + ez * ez || 1), 0, 1), q = Math.hypot(a[0] + ex * k - x, a[2] + ez * k - z); if (q < m) { m = q; d = a[3] + (b[3] - a[3]) * k; } } return m < reach ? d : null; }
   function applyFeed() { // only while the clock shows the present; any other time uses the timetable
     const on = isNow && feed && Date.now() / 1000 - feed.time < 600; if (!on && !feedOn) return; feedOn = on; boardAt = -1; stamp = '';
     const at = t => { if (!t) return 0; const c = S.clock(t * 1000); return c.date === day ? c.sec : 0; };
@@ -136,57 +153,65 @@ async function start(saved) {
   const dirs = id => [0, 1].filter(d => calls(id, d, dayTrips.length ? dayTrips : trips).length);
   const wait = s => { const m = Math.max(0, Math.round((s - sec) / 60)); return m < 1 ? 'Now' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + m % 60 + ' min'; };
   const miles = (a, b) => { const d = a.distanceTo(b) * .6214; return d < .2 ? 'at your stop' : d.toFixed(1) + ' miles away'; };
-  const where = t => { const L = live.get(t.id); const min = Math.round((t.still || 0) / 60), n0 = L && L.at.next; if (L && t.held && n0) { const a = t.base[n0 - 1], b = t.base[n0], s = L.at.d - a[3] < 150 ? a : b[3] - L.at.d < 150 ? b : null; return s ? `Standing at ${stations[s[0]].name} for ${min} min` : `Stopped between ${stations[a[0]].name} and ${stations[b[0]].name} for ${min} min`; } if (!L) return sec < t.st[0][2] ? `Leaves ${stations[t.st[0][0]].name} at ${hm(t.st[0][2])}` : 'Trip finished'; const n = L.at.next; return L.at.stopped || !n ? 'At ' + stations[t.st[n][0]].name : `Between ${stations[t.st[n - 1][0]].name} and ${stations[t.st[n][0]].name}`; };
+  const where = t => { const L = live.get(t.id); const min = Math.round((t.still || 0) / 60), n0 = L && L.at.next; if (L && t.held && n0) { const a = t.base[n0 - 1], b = t.base[n0], s = L.at.d - a[3] < 150 ? a : b[3] - L.at.d < 150 ? b : null; return s ? `Standing at ${stations[s[0]].name} for ${min} min` : `Stopped between ${stations[a[0]].name} and ${stations[b[0]].name} for ${min} min`; } if (!L || L.at.wait) return sec < t.st[0][2] ? `Leaves ${stations[t.st[0][0]].name} at ${hm(t.st[0][2])}` : 'Trip finished'; const n = L.at.next; return L.at.stopped || !n ? 'At ' + stations[t.st[n][0]].name : `Between ${stations[t.st[n - 1][0]].name} and ${stations[t.st[n][0]].name}`; };
   function goStation(id, dir) {
     const D = dirs(id), keep = dir ?? (me ? me.dir : old ? old.dir : 0); me = { station: id, dir: D.includes(keep) ? keep : D[0] ?? 0 }; page = 'station'; trainId = null; stamp = ''; $('view').scrollTop = 0;
     try { localStorage.setItem('caltrain3d', JSON.stringify(me)); } catch (e) {}
-    if (view && view.station === id && !cutting) return stand(); cut(stations[id].name, stations[id].p, () => { if (view) leave(); sel = null; stand(); if (view) view.t = 1; });
+    if (view && view.station === id && !cutting) return stand(); cut(stations[id].name, stations[id].p, () => { if (view) leave(); sel = null; stand(); if (view) view.t = 1; }); setTimeout(() => { if (page === 'station') ahead(); }, 3500);
   }
   const track = t => { // stops between the train and yours, with the train on the line
     const mi = t.st.findIndex(s => s[0] === me.station), L = live.get(t.id), n = L ? L.at.next : 0; if (mi < 1) return `<div class="track"><p>${esc(where(t))}</p></div>`; const from = Math.max(0, Math.min(mi - 1, n - 1)), st = t.st.slice(from, mi + 1), a = t.st[from], b = t.st[from + 1], part = L ? clamp((L.at.d - a[3]) / Math.max(1, b[3] - a[3]), 0, 1) : 0, left = mi - Math.max(n, from + (part > 0 ? 1 : 0)) , at = part / (st.length - 1) * 100;
-    return `<div class="track${t.held ? ' held' : ''}"><div class="rail" aria-hidden="true">${st.map((s, i) => `<i style="left:${i / (st.length - 1) * 100}%"></i>`).join('')}${L ? `<b style="left:${at}%"></b>` : ''}</div><p>${esc(where(t))}${L ? ', ' + (left > 0 ? left + (left === 1 ? ' stop before yours' : ' stops before yours') : 'your stop is next') : ''}</p></div>`; };
+    return `<div class="track${t.held ? ' held' : ''}"><div class="rail" aria-hidden="true">${st.map((s, i) => `<i style="left:${i / (st.length - 1) * 100}%"></i>`).join('')}${L ? `<b style="left:${at}%"></b>` : ''}</div><p>${esc(where(t))}${L && !L.at.wait ? ', ' + (left > 0 ? left + (left === 1 ? ' stop before yours' : ' stops before yours') : 'your stop is next') : ''}</p></div>`; };
   function goTrain(id) {
     trainId = id; page = 'train'; stamp = ''; $('view').scrollTop = 0; const t = dayTrips.find(t => t.id === id); if (me && t && t.st.some(s => s[0] === me.station)) me.dir = t.dir;
-    if (live.has(id)) cut('Train ' + id, live.get(id).p, () => chase(id));
+    if (t && sec <= t.st[t.st.length - 1][1]) cut('Train ' + id, live.has(id) ? live.get(id).p : stations[t.st[0][0]].p, () => chase(id));
+  }
+  const nextCall = (id, d) => calls(id, d, dayTrips).find(c => c.s + 20 >= sec);
+  function follow(id, dir) {
+    const c = nextCall(id, dir); if (!c) return goStation(id, dir); me = { station: id, dir }; try { localStorage.setItem('caltrain3d', JSON.stringify(me)); } catch (e) {}
+    goTrain(c.t.id);
   }
   const flip = t => { // the next train each way from your stop
-    const l = me ? dirs(me.station).map(d => calls(me.station, d, dayTrips).find(c => c.s + 20 >= sec)).filter(Boolean) : []; if (l.length < 2) return '';
-    return '<div class="dirs" role="group" aria-label="Next train each way">' + l.map(c => `<button data-train="${esc(c.t.id)}" aria-pressed="${c.t.id === t.id}"><b>${c.t.dir ? 'Southbound' : 'Northbound'}</b><small>${c.t.id}, ${wait(c.s)}</small></button>`).join('') + '</div>'; };
-  const go = {
+    const l = me ? dirs(me.station).map(d => nextCall(me.station, d)).filter(Boolean) : []; if (l.length < 2) return '';
+    return '<div class="dirs" role="group" aria-label="Next train each way">' + l.map(c => `<button data-follow="${c.t.dir}" aria-pressed="${c.t.dir === t.dir}"><b>${c.t.dir ? 'Southbound' : 'Northbound'}</b><small>${c.t.id}, ${wait(c.s)}</small></button>`).join('') + '</div>'; };
+  let allStops = innerWidth > 820; const go = {
+    all() { allStops = !allStops; stamp = ''; },
     stations() { page = 'pick'; stamp = ''; if (view) leave(); sel = null; goal = null; home(); },
-    platform() { goStation(me.station, me.dir); }, both() { both(true); }, ride() { ride(trainId); }, close() { chase(trainId); },
+    platform() { goStation(me.station, me.dir); }, both() { both(true); }, close() { chase(trainId); },
     near() { const m = $('near'); if (!navigator.geolocation) { m.textContent = 'Location is not available here'; return; } m.textContent = 'Finding you…';
       navigator.geolocation.getCurrentPosition(p => { const [x, z] = toXZ(p.coords.latitude, p.coords.longitude), b = Object.values(stations).sort((a, c) => Math.hypot(a.p.x - x, a.p.z - z) - Math.hypot(c.p.x - x, c.p.z - z))[0]; Math.hypot(b.p.x - x, b.p.z - z) > 80 ? m.textContent = 'You are far from the line. Pick a stop below' : goStation(b.id); }, () => { m.textContent = 'Location is off. Pick a stop below'; }, { timeout: 9000, maximumAge: 6e4 }); }
   };
   const stopRows = q => { const w = q.trim().toLowerCase(), l = net.stations.filter(s => s[1].toLowerCase().includes(w)); return l.length ? l.map(s => `<button class="row stop" data-station="${esc(s[0])}"><i></i><span>${esc(s[1])}</span></button>`).join('') : '<p class="sub">No stop with that name</p>'; };
   function draw() {
-    const v = $('view'), key = page === 'pick' ? 'pick' : [page, day, Math.floor(sec / 10), me && me.station + me.dir, trainId, live.size, view ? 1 : 0].join(); if (key === stamp) return; stamp = key;
+    const v = $('view'), key = page === 'pick' ? 'pick' : [page, day, Math.floor(sec / 10), me && me.station + me.dir, trainId, live.size, view ? 1 : 0, sel ? 1 : 0].join(); if (key === stamp) return; stamp = key; mode();
     const top = v.scrollTop, f = document.activeElement, fi = v.contains(f) ? [...v.querySelectorAll('button')].indexOf(f) : -1; let h = '';
     if (page === 'pick') {
-      h = '<h2>Which stop?</h2>' + (old || me ? (o => `<button class="last" data-station="${esc(o.station)}" data-dir="${o.dir}"><b>${esc(stations[o.station].name)}</b><small>Last time, ${o.dir ? 'south' : 'north'} to ${toward(o.station, o.dir)}</small></button>`)(me || old) : '') +
+      h = '<h2>Which stop?</h2>' + (old || me ? (o => `<button class="last" data-follow="${o.dir}" data-at="${esc(o.station)}"><b>${esc(stations[o.station].name)}</b><small>Follow the next ${o.dir ? 'southbound' : 'northbound'} train</small></button>`)(me || old) : '') +
         '<div class="find"><input id="q" type="search" placeholder="Search stops" aria-label="Search stops" autocomplete="off"><button id="near" data-go="near">Nearest to me</button></div><div id="stops">' + stopRows('') + '</div>';
     } else if (page === 'station') {
       const D = dirs(me.station), firsts = []; const way = d => {
-        const list = calls(me.station, d, dayTrips).filter(c => c.s + 20 >= sec), c = list[0], head = `<button class="way" data-dir="${d}" aria-pressed="${d === me.dir}"><b>${d ? 'Southbound' : 'Northbound'}</b><small>to ${toward(me.station, d)}</small></button>`; if (c) firsts.push(c.t);
+        const list = calls(me.station, d, dayTrips).filter(c => c.s + 20 >= sec), c = list[0], head = `<button class="way" data-follow="${d}"><b>${d ? 'Southbound' : 'Northbound'}</b><small>to ${toward(me.station, d)}</small></button>`; if (c) firsts.push(c.t);
         if (!c) { const n = new Date(Date.parse(day + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10), on = S.services(net, n).on, f = calls(me.station, d, trips.filter(t => on.has(t.s)))[0]; return `<section>${head}<p>${day.replace(/-/g, '') > net.end ? 'This timetable copy ended January 31, 2027.' : 'No more trains today.' + (f ? ` First one tomorrow: ${hm(f.s)}.` : '')}</p></section>`; }
-        return `<section>${head}<p class="big"><b>${wait(c.s)}</b><span>${was(c.t, c.i)}${hm(c.s)}, train ${esc(c.t.id)}${kind(c.t) === 'Local' ? '' : ' ' + esc(kind(c.t))}</span>${c.t.rt ? `<small class="rt${c.t.late >= 90 ? ' late' : ''}">${punct(c.t)}</small>` : ''}</p>${track(c.t)}<button class="see" data-train="${esc(c.t.id)}">${live.has(c.t.id) ? 'See this train' : 'See its stops'}</button>` +
+        return `<section>${head}<p class="big"><b>${wait(c.s)}</b><span>${was(c.t, c.i)}${hm(c.s)}, train ${esc(c.t.id)}${kind(c.t) === 'Local' ? '' : ' ' + esc(kind(c.t))}</span>${c.t.rt ? `<small class="rt${c.t.late >= 90 ? ' late' : ''}">${punct(c.t)}</small>` : ''}</p>${track(c.t)}<button class="see" data-follow="${d}">Follow this train</button>` +
           (list.length > 1 ? '<h3>After that</h3>' + list.slice(1, 5).map(c => `<button class="later" data-train="${esc(c.t.id)}"><b>${hm(c.s)}</b><small>${wait(c.s)}</small></button>`).join('') : '') + '</section>'; };
       h = `<div class="top"><h2>${esc(stations[me.station].name)}</h2><button data-go="stations">Change stop</button></div><div class="ways">` + D.map(way).join('') + '</div>' +
-        (view ? '' : '<div class="acts"><button data-go="platform">Stand on the platform</button></div>') + `<p class="sub">${source(firsts.find(t => t.rt) || firsts[0])}${info.holiday ? '. ' + esc(info.holiday) + ' schedule' : ''}</p>`;
+        (view ? '' : '<div class="acts"><button class="alt" data-go="platform">Stand on the platform</button></div>') + (view && D.length > 1 ? `<div class="acts"><button class="alt" data-dir="${1 - me.dir}">Cross to the ${me.dir ? 'northbound' : 'southbound'} platform</button></div>` : '') + `<p class="sub">${source(firsts.find(t => t.rt) || firsts[0])}${info.holiday ? '. ' + esc(info.holiday) + ' schedule' : ''}</p>`;
     } else {
       const t = dayTrips.find(t => t.id === trainId), L = live.get(trainId), mi = me ? t.st.findIndex(s => s[0] === me.station) : -1, n = L ? L.at.next : sec < t.st[0][2] ? 0 : t.st.length, mine = mi >= 0 && sec <= t.st[mi][2] + 20;
       h = `<div class="top"><h2>Train ${esc(t.id)} to ${esc(endName(t))}</h2><button data-go="${me ? 'platform' : 'stations'}">${me ? 'Back to platform' : 'All stops'}</button></div>` + flip(t) +
-        (mine ? `<p class="eta"><b>${wait(t.st[mi][2])}</b><span>${esc(stations[me.station].name)} at ${was(t, mi)}${hm(t.st[mi][2])}</span></p>` : '') + `<p class="sub">${esc(where(t))}${L && mine ? ', ' + miles(L.p, stations[me.station].p) : ''}${''}. ${source(t)}</p>` + (t.rt ? `<p class="sub rt${t.late >= 90 ? ' late' : ''}">${punct(t)}</p>` : '') +
-        (L ? `<div class="acts"><button data-go="${view ? 'close' : 'ride'}">${view ? 'Follow from above' : 'Ride up front'}</button>${mine ? '<button data-go="both">Train and my stop</button>' : ''}</div>` : '') +
-        t.st.map((s, i) => `<button class="row stop ${i < n ? 'past' : i === n ? 'next' : ''} ${i === mi ? 'mine' : ''}" data-station="${esc(s[0])}"><i></i><span>${esc(stations[s[0]].name)}${i === mi ? '<small>Your stop</small>' : ''}</span><time>${hm(s[1])}</time></button>`).join('');
+        (mine ? `<p class="eta"><b>${wait(t.st[mi][2])}</b><span>${esc(stations[me.station].name)} at ${was(t, mi)}${hm(t.st[mi][2])}</span></p>` : '') + (t.rt ? `<p class="sub rt${t.late >= 90 ? ' late' : ''}">${punct(t)}</p>` : '') + `<p class="sub">${mine ? '' : esc(where(t)) + '. '}${L && mine ? miles(L.p, stations[me.station].p).replace(/^a/, 'A') + '. ' : ''}${source(t)}</p>` +
+        (mine ? track(t) : '') + (mi >= 0 && !mine ? `<p class="sub">This train has left ${esc(stations[me.station].name)}.</p>` + (nextCall(me.station, t.dir) ? `<div class="acts"><button data-follow="${t.dir}">Follow the next one</button></div>` : '') : '') +
+        (L && mine ? `<div class="acts"><button class="alt" data-go="${sel ? 'both' : 'close'}">${sel ? 'Show my stop too' : 'Back to my train'}</button></div>` : '') +
+        `<button class="row all" data-go="all" aria-expanded="${allStops}">${allStops ? 'Hide stops' : 'All stops and times'}</button>` + (allStops ? t.st.map((s, i) => `<button class="row stop ${i < n ? 'past' : i === n ? 'next' : ''} ${i === mi ? 'mine' : ''}" data-station="${esc(s[0])}"><i></i><span>${esc(stations[s[0]].name)}${i === mi ? '<small>Your stop</small>' : ''}</span><time>${hm(s[1])}</time></button>`).join('') : '');
     }
     v.innerHTML = h; v.scrollTop = top; if (fi >= 0) v.querySelectorAll('button')[fi]?.focus({ preventScroll: true });
   }
   $('view').addEventListener('input', e => { if (e.target.id === 'q') $('stops').innerHTML = stopRows(e.target.value); });
   $('view').addEventListener('keydown', e => { if (e.target.id === 'q' && e.key === 'Enter') { const b = $('stops').querySelector('button'); if (b) b.click(); } });
-  $('view').onclick = e => { const b = e.target.closest('button'), d = b && b.dataset; if (!b) return; if (d.go) go[d.go](); else if (d.train) goTrain(d.train); else if (d.station) goStation(d.station, d.dir === undefined ? undefined : +d.dir); else if (d.dir) goStation(me.station, +d.dir); };
+  const mode = () => { document.body.dataset.page = page; };
+  $('view').onclick = e => { const b = e.target.closest('button'), d = b && b.dataset; if (!b) return; if (d.go) go[d.go](); else if (d.follow) follow(d.at || me.station, +d.follow); else if (d.train) goTrain(d.train); else if (d.station) goStation(d.station, d.dir === undefined ? undefined : +d.dir); else if (d.dir) goStation(me.station, +d.dir); };
 
-  People.init(scene);
+  People.init(scene); Crossings.init(scene, height, (sh, x, z) => project(paths[sh], x, z, 25)).catch(e => console.warn('crossings', e.message));
   // ---- cameras: free orbit, standing on a platform, riding up front
   let W = 0, HH = 0, goal = null, touched = false, view = null;
   const mid = toXZ(37.46, -122.17), fit = net.stations.filter(s => s[2] > 37.25).map(s => stations[s[0]].p);
@@ -209,7 +234,7 @@ async function start(saved) {
     cam.setViewOffset(W, HH, W > 820 ? -p.right / 2 : 0, W > 820 ? 0 : (HH - p.top) / 2, W, HH);
     cam.updateProjectionMatrix();
   }
-  function size() { W = innerWidth; HH = innerHeight; R.setSize(W, HH, false); $('c').style.width = W + 'px'; $('c').style.height = HH + 'px'; cam.aspect = W / HH; lens(); if (!touched) home(); for (const o of [...all, ...live.values()]) o.w = o.h = 0; }
+  function size() { W = document.documentElement.clientWidth; HH = document.documentElement.clientHeight; R.setSize(W, HH, false); $('c').style.width = W + 'px'; $('c').style.height = HH + 'px'; cam.aspect = W / HH; lens(); if (!touched) home(); for (const o of [...all, ...live.values()]) o.w = o.h = 0; }
   addEventListener('resize', size); ctl.addEventListener('start', () => { touched = true; goal = null; });
   const fly = (d, phi) => { goal = { d, n: 110, phi: phi || 1.24 }; touched = true; };
 
@@ -218,11 +243,12 @@ async function start(saved) {
   function cut(name, p, go) {
     const my = ++cutting, t0 = performance.now(); cover.textContent = name; cover.classList.add('on'); goal = null; touched = true;
     setTimeout(() => { if (my !== cutting) return; go(); requestAnimationFrame(() => stream());
-      const wait = () => { if (my !== cutting) return; const q = tiles.get(sqKey(p.x, p.z)); if (!(q && q.done) && performance.now() - t0 < 3500) return setTimeout(wait, 40); requestAnimationFrame(() => requestAnimationFrame(() => { if (my === cutting) { cutting = 0; cover.classList.remove('on'); } })); }; wait(); }, still.matches ? 0 : 110);
+      const wait = () => { if (my !== cutting) return; const q = p && tiles.get(sqKey(p.x, p.z)); if (p && !(q && q.done) && performance.now() - t0 < 3500) return setTimeout(wait, 40); requestAnimationFrame(() => requestAnimationFrame(() => { if (my === cutting) { cutting = 0; cover.classList.remove('on'); } })); }; wait(); }, still.matches ? 0 : 110);
   }
+  const heading = L => { const p = paths[L.t.sh], f = new T.Vector3(), g = new T.Vector3(); at(p, L.at.d + 90, f); at(p, L.at.d - 90, g); return Math.atan2(f.x - g.x, f.z - g.z); };
   function chase(id) { // beside and behind the train, then keep up with it
-    const L = live.get(id); if (!L) return; if (view) leave(); sel = { kind: 'train', id }; goal = null; const f = new T.Vector3(), g = new T.Vector3(); at(paths[L.t.sh], L.at.d + 40, f); at(paths[L.t.sh], L.at.d - 40, g); f.sub(g).setY(0).normalize();
-    ctl.target.copy(L.p); cam.position.copy(L.p).addScaledVector(f, W < 821 ? .2 : .15).add(new T.Vector3(-f.z, 0, f.x).multiplyScalar(.07)).setY(L.p.y + .03);
+    const L = live.get(id); if (!L) return; if (view) leave(); sel = { kind: 'train', id }; goal = null; stamp = ''; const y = heading(L), k = W < 821 ? 1.25 : 1; L.turn = y; // above and behind, looking the way it is going
+    ctl.target.copy(L.p); cam.position.copy(L.p).add(new T.Vector3(-Math.sin(y) * .3 + Math.cos(y) * .13, .17, -Math.cos(y) * .3 - Math.sin(y) * .13).multiplyScalar(k));
   }
 
   // Look around with a drag, zoom with wheel or pinch; pulling back past the widest view lifts off into the orbit view
@@ -233,10 +259,13 @@ async function start(saved) {
     const st = stations[me.station], L = page === 'train' ? live.get(trainId) : nextTrain(me.station, me.dir); if (view) leave(); stamp = '';
     if (!L) { sel = { kind: 'station', id: st.id }; return fly(2.5, 1); }
     sel = null; goal = { d: clamp(L.p.distanceTo(st.p) * 1.7, .7, 90), n: 150, phi: 1, mid: () => L.p.clone().add(st.p).multiplyScalar(.5) }; touched = true;
-    if (now) { const m = goal.mid(), d = goal.d; cut('', m, () => { sph.setFromVector3(v.copy(cam.position).sub(ctl.target)); sph.radius = d; sph.phi = 1; ctl.target.copy(m); cam.position.copy(m).add(v.setFromSpherical(sph)); }); }
+    if (now) { goal = null; cut('', null, () => { // your stop ahead, the train below, backing off until both are clear of the edges and the panel
+      const m = L.p.clone().add(st.p).multiplyScalar(.5), y = Math.atan2(L.p.x - st.p.x, L.p.z - st.p.z), pr = $('panel').getBoundingClientRect(), tall = W < 821, box = tall ? [50, 60, W - 50, pr.top - 50] : [pr.right + 60, 70, W - 60, HH - 70]; let d = Math.max(.5, L.p.distanceTo(st.p) * .8);
+      for (let n = 0; n < 40; n++, d *= 1.1) { ctl.target.copy(m); cam.position.copy(m).add(v.setFromSphericalCoords(d, .8, y)); cam.near = d * .02; cam.far = d * 9; cam.updateProjectionMatrix(); cam.lookAt(m); cam.updateMatrixWorld();
+        if ([L.p, st.p].every(p => { v.copy(p).project(cam); const x = (v.x + 1) / 2 * W, q = (1 - v.y) / 2 * HH; return x > box[0] && x < box[2] && q > box[1] && q < box[3]; })) break; }
+    }); }
   }
   function out() { if (!view) return; const id = view.train; if (!id) return both(); leave(); sel = { kind: 'train', id }; fly(1.2, 1.15); stamp = ''; }
-  function ride(id) { stamp = ''; enter({ train: id, eye: v => { const L = live.get(id); return L ? at(paths[L.t.sh], L.head + 1, v).setY(v.y + .0031) : null; }, look: () => { const L = live.get(id), p = new T.Vector3(), q = new T.Vector3(); at(paths[L.t.sh], L.head + 60, p); at(paths[L.t.sh], L.head, q); return p.sub(q); } }); }
   function stand() {
     const id = me.station, l0 = stands(id); if (!l0.length) return; const s = l0.find(q => q.dir === 'NS'[me.dir]) || l0[0], e = new T.Vector3(...s.pos).multiplyScalar(.001), l = new T.Vector3(...s.look).multiplyScalar(.001);
     const back = W < 821 ? 3.1 : 2.7; People.enter(id, s, l0);
@@ -257,15 +286,21 @@ async function start(saved) {
   // ---- frame
   const v = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), focus = new T.Vector3(), sph = new T.Spherical(), still = matchMedia('(prefers-reduced-motion: reduce)');
   function tag(o, x, y, hidden) { if (hidden !== o.off) { o.off = hidden; o.el.style.visibility = hidden ? 'hidden' : ''; } if (!hidden) o.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
-  let last = 0, slow = 0, boardAt = -1, seenN = 0, lateN = 0;
-  const pace = dt => { if (dt > .09 || cutting || busy) return; seenN++; if (dt > .0195) lateN++; if (seenN < 60) return; const r = R.getPixelRatio(), low = phone ? 1 : 1.25; if (lateN > 30 && r > low) R.setPixelRatio(Math.max(low, r - .25)); seenN = lateN = 0; }; // too slow for this screen: draw fewer pixels
+  const up1 = new T.Vector3(0, 1, 0); let last = 0, slow = 0, boardAt = -1, seenN = 0, lateN = 0;
+  // Sharpness follows the machine: fewer pixels when frames run late, back up when there has been room for a while
+  let calmN = 0, badAt = 9, badT = 0; const full = R.getPixelRatio(), least = Math.min(full, phone ? 1 : 1.25);
+  const pace = dt => {
+    if (dt > .25 || cutting || busy) return; seenN++; if (dt > .0205) lateN++; if (seenN < 45) return; const r = R.getPixelRatio(), late = lateN / seenN, now = performance.now(); seenN = lateN = 0;
+    if (late > .4 && r > least) { badAt = r; badT = now; calmN = 0; R.setPixelRatio(Math.max(least, r - (late > .8 ? .5 : .25))); }
+    else if (late < .06 && r < full && ++calmN > 6 && (r + .25 < badAt || now - badT > 45e3)) { calmN = 0; R.setPixelRatio(Math.min(full, r + .25)); } else if (late >= .06) calmN = 0;
+  };
   function frame(now) {
     requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000 || .016); last = now; pace(dt);
     const ms = simMs(), c = S.clock(ms); sec = c.sec; if (c.date !== day) { loadDay(c.date); boardAt = -1; }
     const wpp = 2 * Math.tan(cam.fov * Math.PI / 360) / HH; // world size of a pixel at distance 1
 
     for (const t of dayTrips) {
-      const p = S.locate(t, sec); if (!p) continue; let L = live.get(t.id);
+      const p = S.locate(t, sec) || (page === 'train' && t.id === trainId && sec < t.st[0][2] ? { d: t.st[0][3], next: 0, stopped: true, wait: true } : null); if (!p) continue; let L = live.get(t.id);
       if (L && L.t === t && L.fix !== t.fix) { L.off = Math.abs(L.at.d - p.d) < 6000 ? L.at.d - p.d : 0; L.fix = t.fix; } // glide to a new GPS point instead of jumping
       if (L && L.off) { L.off *= Math.exp(-dt / 2.5); if (Math.abs(L.off) < .3) L.off = 0; p.d += L.off; }
       if (!L || L.t !== t) {
@@ -303,15 +338,18 @@ async function start(saved) {
           const k = still.matches ? 1 : 1 - Math.pow(.93, dt * 60); focus.copy(tgt).sub(ctl.target).multiplyScalar(k); ctl.target.add(focus); cam.position.add(focus);
           sph.setFromVector3(v.copy(cam.position).sub(ctl.target)); sph.radius *= Math.pow(goal.d / sph.radius, k * .8); sph.phi += (goal.phi - sph.phi) * k * .6; cam.position.copy(ctl.target).add(v.setFromSpherical(sph));
           if ((goal.n -= dt * 60) <= 0) { const f = goal.then; goal = null; if (f) f(); }
-        } else if (sel && sel.kind === 'train') { focus.copy(tgt).sub(ctl.target); cam.position.add(focus); ctl.target.add(focus); }
+        } else if (sel && sel.kind === 'train') { // stay with the train and turn as the track turns, keeping any angle or zoom the person chose
+          focus.copy(tgt).sub(ctl.target); cam.position.add(focus); ctl.target.add(focus); const L = live.get(sel.id), y = heading(L), was = L.turn ?? y, d = Math.atan2(Math.sin(y - was), Math.cos(y - was)) * (still.matches ? 1 : Math.min(1, dt * 1.5)); L.turn = was + d;
+          v.copy(cam.position).sub(ctl.target).applyAxisAngle(up1, d); cam.position.copy(ctl.target).add(v); }
       }
       ctl.update(); const floor = height(cam.position.x, cam.position.z) + .003; if (cam.position.y < floor) cam.position.y = floor;
     }
     const dist = view ? .05 : cam.position.distanceTo(ctl.target); cam.near = view ? .0003 : Math.max(.0008, Math.min(dist * .04, (cam.position.y - 1.3) * .5)); cam.far = Math.max(90, dist * 6); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     if (view && view.station) { const n = nextTrain(view.station, me.dir), y = People.you, q = n && y && n.p.distanceTo(cam.position) < 1.5 ? Math.atan2(n.p.x * 1000 - y.pos[0], n.p.z * 1000 - y.pos[1]) : view.gaze; People.update(dt, q ?? view.yaw); }
+    if (dist < 3) Crossings.update({ camera: cam, dt, rate: isNow ? 1 : Math.max(1, speed), trains: [...live.values()].filter(L => !L.at.wait).map(L => ({ id: L.t.id, shape: L.t.sh, d: L.at.d, half: L.cars.length * Train.PITCH / 2, speed: L.speed, stopped: L.at.stopped })) });
     Atmosphere.update({ ms, camera: cam, target: ctl.target, distance: dist }); const night = Atmosphere.night || 0;
     if (now - slow > 400) { slow = now; stream(); nearStations(); v.copy(cam.position).multiplyScalar(1000); for (const t of tiles.values()) { t.land && t.land.userData.detail(v); t.track && t.track.userData.detail(v); } Land.sharpen(v, phone ? 4 : 8, aniso); Land.setNight(night); Trackside.setNight(night); Stations.setNight(night); for (const m of Train.glow) m.emissiveIntensity = night * .9; const q = Math.floor(sec / 10); if (q !== boardAt) { boardAt = q; for (const [id, o] of built) o && boards(id); } }
-    if (Sound.enabled) Sound.update({ night, atPlatform: !!(view && view.station), trains: [...live.values()].map(L => ({ id: L.t.id, distance: L.p.distanceTo(cam.position) * 1000, speed: Math.min(45, L.speed), stopped: L.at.stopped })).filter(t => t.distance < 3000) });
+    if (Sound.enabled) Sound.update({ night, bell: Crossings.nearest, atPlatform: !!(view && view.station), trains: [...live.values()].map(L => ({ id: L.t.id, distance: L.p.distanceTo(cam.position) * 1000, speed: Math.min(45, L.speed), stopped: L.at.stopped })).filter(t => t.distance < 3000) });
 
     const near = dist < 2.2; lines.forEach(l => l.visible = !near); lineU.w.value = 1.4 * wpp * dist;
     for (const s of Object.values(stations)) { s.mesh.visible = !near; s.mesh.scale.setScalar(Math.max(.01, 4 * wpp * cam.position.distanceTo(s.p))); }
@@ -331,8 +369,9 @@ async function start(saved) {
 
   if (saved && saved.ms) { speed = saved.speed; $('speed').value = String(speed); setTime(saved.ms, false); }
   window.claude?.hot?.snapshot?.(() => isNow ? {} : { ms: simMs(), speed });
-  size(); requestAnimationFrame(frame); requestAnimationFrame(() => { size(); $('load').remove(); });
-  window.caltrain = { pull, get feed() { return feed; }, dayTrips: () => dayTrips, live, setTime, goStation, goTrain, go, out, cam, ctl, S, R, tiles, built, get view() { return view; }, scene };
+  size(); requestAnimationFrame(frame); requestAnimationFrame(() => { size(); $('load').remove(); setTimeout(() => { if (page === 'pick') warm(old ? old.station : 'palo_alto').catch(e => console.warn('warm', e.message)); }, 500); });
+  new ResizeObserver(() => lens()).observe($('panel'));
+  window.caltrain = { SIZE, project: (sh, x, z) => project(paths[sh], x, z, 25), pull, get feed() { return feed; }, dayTrips: () => dayTrips, live, setTime, goStation, goTrain, follow, go, out, cam, ctl, S, R, tiles, built, get view() { return view; }, scene };
 }
 const boot = d => start(d).catch(e => { console.error(e); $('msg').textContent = 'The map could not load. Reload the page to try again.'; $('prog').remove(); });
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);

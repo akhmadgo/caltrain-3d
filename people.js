@@ -19,6 +19,7 @@
   }
   window.People = {
     init(s) { scene = s; },
+    preload: () => Promise.all(['you', 'staff1', 'staff2', 'staff3'].map(load)).then(l => l.map(g => g.scene)),
     async enter(id, s, all) {
       People.leave(); const my = ++token; at = id;
       try {

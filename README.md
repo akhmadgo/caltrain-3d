@@ -31,7 +31,7 @@ The key never goes in this repository.
 - Live positions and predictions: data provided by [511.org](https://511.org).
 
 - Timetable: Caltrain GTFS, published by Trillium. This copy ends January 31, 2027.
-- Tracks, platforms and buildings: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `paths.json`, `stations.json` and `pk/` contain data derived from it.
+- Tracks, platforms and buildings: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `paths.json`, `stations.json`, `crossings.json` and `pk/` contain data derived from it.
 - Wide imagery: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0, sea recoloured.
 - Close-up aerial photos: U.S. Geological Survey and USDA NAIP, colour-matched.
 - Heights: Mapzen terrain tiles.
