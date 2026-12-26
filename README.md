@@ -4,7 +4,7 @@ A 3D map of the Caltrain line from San Francisco to Gilroy. Stand on a platform 
 
 **Live page:** https://akhmadgo.github.io/caltrain-3d/
 
-Trains are placed from the published timetable, not live GPS, so delays do not show. This is an unofficial project and is not run by or connected to Caltrain.
+Trains use live positions and predicted times from 511.org when they are available, and the published timetable otherwise. This is an unofficial project and is not run by or connected to Caltrain.
 
 ## Run it
 
@@ -16,7 +16,19 @@ Then open http://localhost:8000. There is no build step.
 
 After cloning, turn on the check that keeps keys out of commits: `git config core.hooksPath .githooks`
 
+## Live trains
+
+GitHub Pages can't hold a secret, so `live/` is a small server function for Vercel that keeps the 511.org key and returns only train positions and times.
+
+1. In Vercel, import this repository with **Root Directory** set to `live`.
+2. Add an environment variable `TOKEN_511` with a key from [511.org](https://511.org/open-data/token).
+3. Put the function's address, `https://<project>.vercel.app/api/trains`, in the `live-feed` meta tag in `index.html`.
+
+The key never goes in this repository.
+
 ## Data and credits
+
+- Live positions and predictions: data provided by [511.org](https://511.org).
 
 - Timetable: Caltrain GTFS, published by Trillium. This copy ends January 31, 2027.
 - Tracks, platforms and buildings: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `paths.json`, `stations.json` and `pk/` contain data derived from it.

@@ -22,7 +22,19 @@
   }
   // Distance share covered at time share u, with a gentle start and stop
   function ease(u, a) { const v = 1 / (1 - a); return u < a ? v * u * u / (2 * a) : u > 1 - a ? 1 - v * (1 - u) ** 2 / (2 * a) : v * (u - a / 2); }
+  // Fit a trip to what is known right now. rt: { fix: { sec, d } | null, stops: { station: [arrive, depart] } }, all in seconds of the day.
+  function adjust(trip, rt) {
+    const base = trip.base || trip.st, n = base.length, st = base.map(s => s.slice()), known = base.map(s => rt.stops[s[0]]), first = known.findIndex(Boolean); let late = 0;
+    if (first >= 0) for (let i = first; i < n; i++) { const k = known[i]; if (k) { st[i][1] = k[0] || k[1]; st[i][2] = Math.max(st[i][1], k[1] || k[0]); late = st[i][1] - base[i][1]; } else { st[i][1] += late; st[i][2] += late; } }
+    let next = first >= 0 ? first : rt.fix ? base.findIndex(s => s[3] > rt.fix.d + 60) : -1; if (next < 0) next = n - 1;
+    if (first >= 0) late = st[first][1] - base[first][1]; else if (rt.fix && next > 0) { const a = base[next - 1], b = base[next]; late = rt.fix.sec - (a[2] + (b[1] - a[2]) * Math.max(0, Math.min(1, (rt.fix.d - a[3]) / (b[3] - a[3])))); for (let i = next; i < n; i++) { st[i][1] += late; st[i][2] += late; } }
+    const now = rt.fix ? rt.fix.sec : Infinity; for (let i = next - 1; i >= 0; i--) { const cap = Math.min(now - 1, st[i + 1][1] - 20); st[i][2] = Math.min(st[i][2] + late, cap); st[i][1] = Math.min(st[i][1] + late, st[i][2]); }
+    for (let i = 1; i < n; i++) { st[i][1] = Math.max(st[i][1], st[i - 1][2] + 20); st[i][2] = Math.max(st[i][2], st[i][1]); }
+    const fix = rt.fix && next > 0 ? { sec: rt.fix.sec, d: Math.min(Math.max(rt.fix.d, base[next - 1][3]), base[next][3]), next } : null; return { st, fix, late };
+  }
   function locate(trip, sec) {
+    const f = trip.fix; if (f && sec >= f.sec && sec <= trip.st[f.next][2]) { // on from the last GPS point to the next predicted stop
+      const b = trip.st[f.next], t1 = Math.max(f.sec + 1, b[1]), u = Math.min(1, (sec - f.sec) / (t1 - f.sec)); return { d: f.d + (b[3] - f.d) * u, next: f.next, stopped: u >= 1 || b[3] - f.d < 40 }; }
     const s = trip.st; if (sec < s[0][2] || sec > s[s.length - 1][1]) return null;
     for (let i = 0; i < s.length - 1; i++) {
       const t0 = s[i][2], next = s[i + 1]; if (sec > next[2]) continue;
@@ -32,5 +44,5 @@
     }
     return null;
   }
-  root.Schedule = { clock, toMs, services, locate };
+  root.Schedule = { clock, toMs, services, locate, adjust };
 })(typeof window === 'undefined' ? globalThis : window);
