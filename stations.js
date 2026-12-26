@@ -254,12 +254,12 @@
     for (const p of S.plats) {
       const q = ccw(dense(p.poly)), k = p.surf === 'paver' ? .625 : .333;
       if (p.plain) { b.flat(FL, q, TOP, uvAx(.333)); b.wall('matte', q, a => Y(a) - 1.1, TOP, conc); continue; }
-      for (const t of p.top) b.flat(p.surf === 'concrete' || LM && LM.floor ? FL : p.surf, ccw(dense(rel(t))), TOP, uvAx(k)); for (const t of p.yel) b.flat('tact', ccw(dense(rel(t))), a => TOP(a) + .008, uvAx(1.64)); b.wall('matte', q, a => Y(a) - 1.1, TOP, conc); rail(p.fence.map(rel), TOP);
+      for (const t of p.top) b.flat(p.surf === 'concrete' || LM && LM.floor ? FL : p.surf, ccw(dense(rel(t))), TOP, uvAx(k)); for (const t of p.yel) b.flat('tact', ccw(dense(rel(t))), a => TOP(a) + .008, uvAx(1.64)); b.wall('matte', q, a => Y(a) - 1.1, TOP, conc); if (!(LM && LM.noFence)) rail(p.fence.map(rel), TOP);
     }
     for (const a of D.aprons) { const q = ccw(dense(rel(a))); b.flat(FL, q, p => TOP(p) - .02, uvAx(.333)); b.wall('matte', q, p => Y(p) - 1.1, p => TOP(p) - .02, conc); }
     if (LM && LM.extra) LM.extra(b, TOP);
     for (const B of D.blds) { if (LM && LM.depot) { const p = rel(B.poly); if (LM.depot(b, p, TOP(p[0]), S, B) !== false) continue; } const p = rel(B.poly), c = [p.reduce((s, q) => s + q[0], 0) / p.length, p.reduce((s, q) => s + q[1], 0) / p.length]; building(b, { ...B, poly: p, hall: B.hall && [B.hall[0] - ox, B.hall[1] - oz, ...B.hall.slice(2)], rects: B.rects.map(r => [r[0] - ox, r[1] - oz, r[2], r[3], r[4]]) }, S, B.kind === 'millbrae' ? Y(c) : TOP(c)); }
-    for (const r of D.roofs) { const q = [r.r[0] - ox, r.r[1] - oz]; canopy(b, { ...r, r: [...q, ...r.r.slice(2)] }, TOP(q), id); }
+    for (const r of D.roofs) { const q = [r.r[0] - ox, r.r[1] - oz]; const R = { ...r, r: [...q, ...r.r.slice(2)] }; if (LM && LM.canopy && LM.canopy(b, R, TOP(q), S) !== false) continue; canopy(b, R, TOP(q), id); }
     for (const s of D.shel) { const q = [s[0] - ox, s[1] - oz]; if (LM && LM.shelter && LM.shelter(b, [...q, ...s.slice(2)], TOP(q), S) !== false) continue; shelter(b, [...q, ...s.slice(2)], TOP(q), S); }
     if (LM && LM.N_TRACK) { // painted line behind the tactile strip, gravel and ring fence between the tracks
       const ca = Math.cos(LM.A), sa = Math.sin(LM.A), P = (u, v) => [u * ca - v * sa, u * sa + v * ca], V = p => -p[0] * sa + p[1] * ca, off = (l, d) => l.map((p, i) => { const a = l[Math.max(0, i - 1)], c = l[Math.min(l.length - 1, i + 1)], L = Math.hypot(c[0] - a[0], c[1] - a[1]), s = ((c[0] - a[0]) * ca + (c[1] - a[1]) * sa) > 0 ? 1 : -1; return [p[0] - (c[1] - a[1]) / L * d * s, p[1] + (c[0] - a[0]) / L * d * s]; });

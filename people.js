@@ -24,7 +24,7 @@
       try {
         const [p, ...c] = await Promise.all([make('you'), ...all.slice(0, 2).map((_, i) => make('staff' + (1 + (i + id.length) % 3))), make('staff' + (1 + (2 + id.length) % 3))]); if (my !== token) return;
         you = p; you.pos = [s.pos[0], s.pos[2]]; you.yaw = Math.atan2(s.look[0] - s.pos[0], s.look[2] - s.pos[2]); scene.add(p.root);
-        const R = all.map(q => route(id, q)); c.forEach((m, i) => { const r = R[i % R.length]; if (!r) return; m.r = r; const nearU = Math.max(0, Math.min(r.L, (s.pos[0] - r.a[0]) * r.t[0] + (s.pos[2] - r.a[1]) * r.t[1])); m.u = i % R.length === all.indexOf(s) ? Math.min(r.L, Math.max(0, nearU + (i ? -6 : 9))) : r.L * (.25 + .4 * i % 1); m.d = i % 2 ? 1 : -1; m.rest = 0; m.go = 6 + i * 5; m.yaw = Math.atan2(r.t[0] * m.d, r.t[1] * m.d); crew.push(m); scene.add(m.root); });
+        const R = all.map(q => route(id, q)); c.forEach((m, i) => { const r = R[i % R.length]; if (!r) return; m.r = r; const nearU = Math.max(0, Math.min(r.L, (s.pos[0] - r.a[0]) * r.t[0] + (s.pos[2] - r.a[1]) * r.t[1])); m.u = i % R.length === all.indexOf(s) ? Math.min(r.L, Math.max(0, nearU + (i ? -6 : 9))) : r.L * (.25 + .4 * i % 1); const mates = c.filter((_, j) => j % R.length === i % R.length).length, slot = Math.floor(i / R.length); m.lo = r.L * slot / mates + (slot ? .8 : 0); m.hi = r.L * (slot + 1) / mates; m.u = Math.max(m.lo, Math.min(m.hi, m.u)); m.d = i % 2 ? 1 : -1; m.rest = 0; m.go = 6 + i * 5; m.yaw = Math.atan2(r.t[0] * m.d, r.t[1] * m.d); crew.push(m); scene.add(m.root); });
       } catch (e) { console.warn(e.message); }
     },
     leave() { token++; for (const m of [you, ...crew]) if (m) scene.remove(m.root); you = null; crew = []; at = null; },
@@ -34,7 +34,7 @@
       if (you) { const d = wrap(face - you.yaw); you.yaw += d * Math.min(1, dt * 2.2); you.pose(dt, false); put(you, ...you.pos); }
       for (const m of crew) {
         const r = m.r; let mv = false; const want = Math.atan2(r.t[0] * m.d, r.t[1] * m.d), d = wrap(want - m.yaw);
-        if (m.rest > 0) m.rest -= dt; else if (Math.abs(d) > .25) { m.yaw += Math.sign(d) * Math.min(Math.abs(d), dt * 2.6); mv = true; } else { m.yaw += d * Math.min(1, dt * 5); m.u += m.d * m.pace * dt; mv = true; m.go -= dt; if (m.u < 0 || m.u > r.L) { m.u = Math.max(0, Math.min(r.L, m.u)); m.d *= -1; m.rest = 2 + Math.random() * 5; } else if (m.go < 0) { m.go = 8 + Math.random() * 14; m.rest = 2 + Math.random() * 6; if (Math.random() < .4) m.d *= -1; } }
+        if (m.rest > 0) m.rest -= dt; else if (Math.abs(d) > .25) { m.yaw += Math.sign(d) * Math.min(Math.abs(d), dt * 2.6); mv = true; } else { m.yaw += d * Math.min(1, dt * 5); m.u += m.d * m.pace * dt; mv = true; m.go -= dt; if (m.u < m.lo || m.u > m.hi) { m.u = Math.max(m.lo, Math.min(m.hi, m.u)); m.d *= -1; m.rest = 2 + Math.random() * 5; } else if (m.go < 0) { m.go = 8 + Math.random() * 14; m.rest = 2 + Math.random() * 6; if (Math.random() < .4) m.d *= -1; } }
         m.pose(dt, mv); put(m, r.a[0] + r.t[0] * m.u, r.a[1] + r.t[1] * m.u);
       }
     }
