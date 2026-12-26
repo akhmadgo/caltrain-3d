@@ -18,11 +18,11 @@ After cloning, turn on the check that keeps keys out of commits: `git config cor
 
 ## Live trains
 
-GitHub Pages can't hold a secret, so `live/` is a small server function for Vercel that keeps the 511.org key and returns only train positions and times.
+GitHub Pages can't hold a secret, so `api/trains.mjs` is a small Vercel function that keeps the 511.org key and returns only train positions and times.
 
-1. In Vercel, import this repository with **Root Directory** set to `live`.
-2. Add an environment variable `TOKEN_511` with a key from [511.org](https://511.org/open-data/token).
-3. Put the function's address, `https://<project>.vercel.app/api/trains`, in the `live-feed` meta tag in `index.html`.
+1. Import this repository in Vercel with the default settings.
+2. Add an environment variable `TOKEN_511` with a key from [511.org](https://511.org/open-data/token), then redeploy.
+3. Put the function's address in the `live-feed` meta tag in `index.html`.
 
 The key never goes in this repository.
 
