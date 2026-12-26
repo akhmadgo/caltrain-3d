@@ -141,7 +141,7 @@ async function start(saved) {
   async function pull() { if (FEED && !document.hidden && isNow) { try { const r = await fetch(FEED); if (r.ok) { const j = await r.json(); if (j.trains) feed = j; } } catch (e) {} } applyFeed(); }
   setInterval(pull, 30e3); document.addEventListener('visibilitychange', () => { if (!document.hidden) pull(); }); setTimeout(pull, 500);
   const punct = t => { const m = Math.round(t.late / 60); return m >= 2 ? m + ' min late' : m <= -2 ? -m + ' min early' : 'On time'; };
-  const was = (t, i) => t.rt && Math.round(t.late / 60) >= 2 ? `<s>${hm(t.base[i][2])}</s> ` : '';
+  const was = (t, i) => t.rt && Math.round(t.late / 60) >= 2 && hm(t.base[i][2]) !== hm(t.st[i][2]) ? `<s>${hm(t.base[i][2])}</s> ` : '';
   const source = t => t && t.rt ? (t.gps ? `GPS seen ${Math.max(0, Date.now() / 1000 - t.seen) < 75 ? 'less than a minute' : Math.round((Date.now() / 1000 - t.seen) / 60) + ' min'} ago` : 'Predicted times, no GPS yet') + (t.by === 'gps' && t.late >= 90 ? '. Delay worked out from its position' : '') + ', 511.org' : feedOn ? 'Timetable, no live data for this train' : FEED && isNow ? 'Timetable times, live data is not available right now' : 'Timetable times, not live';
 
   // ---- panel: choose a stop, then a direction, then a train
