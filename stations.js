@@ -292,6 +292,7 @@
     build, setNight(f) { night = Math.max(0, Math.min(1, f)); applyNight(); },
     setBoard(id, data) { (boards[id] = boards[id] || {}).data = data; let n = 0; for (const s of live[id] || []) for (const k in s.B) if (drawBoard(s.B[k], k, data)) n++; return n; },
     info: id => DATA && DATA[id],
+    poleCap(x, z) { let m = 99; for (const id in window.Landmark || {}) { const L = Landmark[id], D = DATA && DATA[id]; if (!L.CAP || !D) continue; const c = Math.cos(L.A), s = Math.sin(L.A), dx = x - D.o[0], dz = z - D.o[2], u = dx * c + dz * s, v = -dx * s + dz * c; for (const [u0, u1, v0, v1, h] of L.CAP) if (u > u0 && u < u1 && v > v0 && v < v1) m = Math.min(m, h); } return m; }, // room under bridges
     onPlatform(x, z) { for (const id in DATA || {}) { const D = DATA[id]; const L = window.Landmark && Landmark[id]; if (L && L.CLEAR && L.CLEAR.some(c => Math.hypot(x - D.o[0] - c[0], z - D.o[2] - c[1]) < c[2])) return true; if (Math.hypot(x - D.o[0], z - D.o[2]) < 300 && D.plats.some(p => !p.plain && inside(p.poly, x, z))) return true; } return false; },
     floor(id, x, z) { const D = DATA[id], q = (x - D.o[0]) * D.ax[0] + (z - D.o[2]) * D.ax[1], s = Math.max(0, Math.min(23.9999, (q + 300) / 25)), i = s | 0; return D.prof[i] + (D.prof[i + 1] - D.prof[i]) * (s - i) + .2; }
   };

@@ -135,7 +135,7 @@ void main(){
           const Z = mv(F, -2.4); wall.quad(k, at(F, o, -1.6), at(Z, o, -1.6), at(Z, o, H + .7), at(F, o, H + .7), [-M.tz * g, 0, M.tx * g], [[0, 0], [.6, 0], [.6, 2], [0, 2]], C1); }
         const K = mv(F, .3), Z = mv(F, -2.4), X = W + .3; face(K, [-X, H], [X, H], [X, H + .7], [-X, H + .7], [1.06, 1.04, 1]); wall.quad(k, at(K, -X, H + .7), at(K, X, H + .7), at(Z, X, H + .7), at(Z, -X, H + .7), [0, 1, 0], [[0, 0], [3, 0], [3, .5], [0, .5]], C1); wall.quad(k, at(K, -X, H), at(K, X, H), at(F, X, H), at(F, -X, H), [0, -1, 0], UV, C1); } }
     // poles: wide-flange steel post, hinged cantilever with insulators, feeder bracket on top
-    for (const [px, pz, py, pt, pa, A] of d.p) { const x = px / 100, z = pz / 100, y = py / 100, t = pt / 100, k = slice(x, z), tx = Math.cos(pa / 1000), tz = Math.sin(pa / 1000), V = (u, h, l = 0) => [x - tz * u + tx * l, h, z + tx * u + tz * l];
+    for (const [px, pz, py, pt, pa, A] of d.p) { const x = px / 100, z = pz / 100, y = py / 100, t = Math.min(pt / 100, y + (window.Stations && Stations.poleCap ? Stations.poleCap(O[0] + x, O[2] + z) : 99)), k = slice(x, z), tx = Math.cos(pa / 1000), tz = Math.sin(pa / 1000), V = (u, h, l = 0) => [x - tz * u + tx * l, h, z + tx * u + tz * l];
       steel.ax = [-tz, 0, tx]; steel.bar(k, V(0, y - .45), V(0, t), .035, .24); for (const q of [-1, 1]) steel.bar(k, V(q * .125, y - .45), V(q * .125, t), .24, .025);
       wall.bar(k, V(0, y - 2.2), V(0, y - .32), .8, .8, [[0, 0], [.16, 0], [.16, .3], [0, .3]], C1);
       steel.bar(k, V(-.55, t - .35), V(.55, t - .35), .07, .09); for (const q of [-.5, .5]) ins.bar(k, V(q, t - .3), V(q, t - .02), .1); ins.bar(k, V(0, t), V(0, t + .35), .1);

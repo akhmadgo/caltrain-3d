@@ -42,7 +42,7 @@
   function grain(m) {
     if (!grainT) { const c = document.createElement('canvas'); c.width = c.height = 256; const g = c.getContext('2d'), d = g.createImageData(256, 256); for (let i = 0; i < 65536; i++) { const v = 128 + (noise(i % 256, i >> 8) - .5) * 150 + (noise((i % 256) >> 2, i >> 10) - .5) * 90; d.data.set([v, v, v, 255], i * 4); } g.putImageData(d, 0, 0); grainT = new T.CanvasTexture(c); grainT.wrapS = grainT.wrapT = T.RepeatWrapping; grainT.anisotropy = 4; }
     m.onBeforeCompile = s => { s.uniforms.grainT = { value: grainT }; s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vGr;').replace('#include <project_vertex>', '#include <project_vertex>\nvGr=vec3(position.xz,-mvPosition.z);');
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grainT;varying vec3 vGr;').replace('#include <map_fragment>', '#include <map_fragment>\n{float n=texture2D(grainT,vGr.xy/3.1).r*.6+texture2D(grainT,vGr.yx/17.).r*.4;diffuseColor.rgb*=mix(1.,.62+.76*n,1.-smoothstep(.03,.4,vGr.z));}'); };
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D grainT;varying vec3 vGr;').replace('#include <map_fragment>', '#include <map_fragment>\n{float n=texture2D(grainT,vGr.xy/3.1).r*.6+texture2D(grainT,vGr.yx/17.).r*.4;diffuseColor.rgb*=mix(1.,.62+.76*n,1.-smoothstep(.03,.4,vGr.z));float L=dot(diffuseColor.rgb,vec3(.3,.6,.1)),k=1.-smoothstep(.15,1.6,vGr.z);diffuseColor.rgb=mix(diffuseColor.rgb,mix(vec3(L*1.03,L,L*.95),diffuseColor.rgb,.55)*mix(.88,.46,smoothstep(.08,.42,L)),k);}'); };
     return m;
   }
   // Sharp photos (0.6 m a pixel) for the cells nearest the camera
