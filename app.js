@@ -136,7 +136,7 @@ async function start(saved) {
   const dirs = id => [0, 1].filter(d => calls(id, d, dayTrips.length ? dayTrips : trips).length);
   const wait = s => { const m = Math.max(0, Math.round((s - sec) / 60)); return m < 1 ? 'Now' : m < 60 ? m + ' min' : Math.floor(m / 60) + ' h ' + m % 60 + ' min'; };
   const miles = (a, b) => { const d = a.distanceTo(b) * .6214; return d < .2 ? 'at your stop' : d.toFixed(1) + ' miles away'; };
-  const where = t => { const L = live.get(t.id); const min = Math.round((t.still || 0) / 60), n0 = L && L.at.next; if (L && t.held && n0) { const a = t.base[n0 - 1], b = t.base[n0], s = L.at.d - a[3] < 150 ? a : b[3] - L.at.d < 150 ? b : null; return s ? `Standing at ${stations[s[0]].name} for ${min} min` : `Stopped between ${stations[a[0]].name} and ${stations[b[0]].name} for ${min} min`; } if (!L) return sec < t.st[0][2] ? `Leaves ${stations[t.st[0][0]].name} at ${hm(t.st[0][2])}` : 'Trip finished'; const n = L.at.next; return L.at.stopped || !n ? 'At ' + stations[t.st[n][0]].name : `Between ${stations[t.st[n - 1][0]].name} and ${stations[t.st[n][0]].name}`; };
+  const where = t => { const L = live.get(t.id); const min = Math.round((t.still || 0) / 60), n0 = L && L.at.next; if (L && t.held && n0) { const a = t.base[n0 - 1], b = t.base[n0], s = L.at.d - a[3] < 150 ? a : b[3] - L.at.d < 150 ? b : null; return s ? `Standing at ${stations[s[0]].name} for ${min} min` : `Stopped between ${stations[a[0]].name} and ${stations[b[0]].name} for ${min} min`; } if (!L || L.at.wait) return sec < t.st[0][2] ? `Leaves ${stations[t.st[0][0]].name} at ${hm(t.st[0][2])}` : 'Trip finished'; const n = L.at.next; return L.at.stopped || !n ? 'At ' + stations[t.st[n][0]].name : `Between ${stations[t.st[n - 1][0]].name} and ${stations[t.st[n][0]].name}`; };
   function goStation(id, dir) {
     const D = dirs(id), keep = dir ?? (me ? me.dir : old ? old.dir : 0); me = { station: id, dir: D.includes(keep) ? keep : D[0] ?? 0 }; page = 'station'; trainId = null; stamp = ''; $('view').scrollTop = 0;
     try { localStorage.setItem('caltrain3d', JSON.stringify(me)); } catch (e) {}
@@ -144,47 +144,53 @@ async function start(saved) {
   }
   const track = t => { // stops between the train and yours, with the train on the line
     const mi = t.st.findIndex(s => s[0] === me.station), L = live.get(t.id), n = L ? L.at.next : 0; if (mi < 1) return `<div class="track"><p>${esc(where(t))}</p></div>`; const from = Math.max(0, Math.min(mi - 1, n - 1)), st = t.st.slice(from, mi + 1), a = t.st[from], b = t.st[from + 1], part = L ? clamp((L.at.d - a[3]) / Math.max(1, b[3] - a[3]), 0, 1) : 0, left = mi - Math.max(n, from + (part > 0 ? 1 : 0)) , at = part / (st.length - 1) * 100;
-    return `<div class="track${t.held ? ' held' : ''}"><div class="rail" aria-hidden="true">${st.map((s, i) => `<i style="left:${i / (st.length - 1) * 100}%"></i>`).join('')}${L ? `<b style="left:${at}%"></b>` : ''}</div><p>${esc(where(t))}${L ? ', ' + (left > 0 ? left + (left === 1 ? ' stop before yours' : ' stops before yours') : 'your stop is next') : ''}</p></div>`; };
+    return `<div class="track${t.held ? ' held' : ''}"><div class="rail" aria-hidden="true">${st.map((s, i) => `<i style="left:${i / (st.length - 1) * 100}%"></i>`).join('')}${L ? `<b style="left:${at}%"></b>` : ''}</div><p>${esc(where(t))}${L && !L.at.wait ? ', ' + (left > 0 ? left + (left === 1 ? ' stop before yours' : ' stops before yours') : 'your stop is next') : ''}</p></div>`; };
   function goTrain(id) {
     trainId = id; page = 'train'; stamp = ''; $('view').scrollTop = 0; const t = dayTrips.find(t => t.id === id); if (me && t && t.st.some(s => s[0] === me.station)) me.dir = t.dir;
-    if (live.has(id)) cut('Train ' + id, live.get(id).p, () => chase(id));
+    if (t && sec <= t.st[t.st.length - 1][1]) cut('Train ' + id, live.has(id) ? live.get(id).p : stations[t.st[0][0]].p, () => chase(id));
+  }
+  const nextCall = (id, d) => calls(id, d, dayTrips).find(c => c.s + 20 >= sec);
+  function follow(id, dir) {
+    const c = nextCall(id, dir); if (!c) return goStation(id, dir); me = { station: id, dir }; try { localStorage.setItem('caltrain3d', JSON.stringify(me)); } catch (e) {}
+    goTrain(c.t.id);
   }
   const flip = t => { // the next train each way from your stop
-    const l = me ? dirs(me.station).map(d => calls(me.station, d, dayTrips).find(c => c.s + 20 >= sec)).filter(Boolean) : []; if (l.length < 2) return '';
-    return '<div class="dirs" role="group" aria-label="Next train each way">' + l.map(c => `<button data-train="${esc(c.t.id)}" aria-pressed="${c.t.id === t.id}"><b>${c.t.dir ? 'Southbound' : 'Northbound'}</b><small>${c.t.id}, ${wait(c.s)}</small></button>`).join('') + '</div>'; };
+    const l = me ? dirs(me.station).map(d => nextCall(me.station, d)).filter(Boolean) : []; if (l.length < 2) return '';
+    return '<div class="dirs" role="group" aria-label="Next train each way">' + l.map(c => `<button data-follow="${c.t.dir}" aria-pressed="${c.t.dir === t.dir}"><b>${c.t.dir ? 'Southbound' : 'Northbound'}</b><small>${c.t.id}, ${wait(c.s)}</small></button>`).join('') + '</div>'; };
   const go = {
     stations() { page = 'pick'; stamp = ''; if (view) leave(); sel = null; goal = null; home(); },
-    platform() { goStation(me.station, me.dir); }, both() { both(true); }, ride() { ride(trainId); }, close() { chase(trainId); },
+    platform() { goStation(me.station, me.dir); }, both() { both(true); }, close() { chase(trainId); },
     near() { const m = $('near'); if (!navigator.geolocation) { m.textContent = 'Location is not available here'; return; } m.textContent = 'Finding you…';
       navigator.geolocation.getCurrentPosition(p => { const [x, z] = toXZ(p.coords.latitude, p.coords.longitude), b = Object.values(stations).sort((a, c) => Math.hypot(a.p.x - x, a.p.z - z) - Math.hypot(c.p.x - x, c.p.z - z))[0]; Math.hypot(b.p.x - x, b.p.z - z) > 80 ? m.textContent = 'You are far from the line. Pick a stop below' : goStation(b.id); }, () => { m.textContent = 'Location is off. Pick a stop below'; }, { timeout: 9000, maximumAge: 6e4 }); }
   };
   const stopRows = q => { const w = q.trim().toLowerCase(), l = net.stations.filter(s => s[1].toLowerCase().includes(w)); return l.length ? l.map(s => `<button class="row stop" data-station="${esc(s[0])}"><i></i><span>${esc(s[1])}</span></button>`).join('') : '<p class="sub">No stop with that name</p>'; };
   function draw() {
-    const v = $('view'), key = page === 'pick' ? 'pick' : [page, day, Math.floor(sec / 10), me && me.station + me.dir, trainId, live.size, view ? 1 : 0].join(); if (key === stamp) return; stamp = key;
+    const v = $('view'), key = page === 'pick' ? 'pick' : [page, day, Math.floor(sec / 10), me && me.station + me.dir, trainId, live.size, view ? 1 : 0, sel ? 1 : 0].join(); if (key === stamp) return; stamp = key;
     const top = v.scrollTop, f = document.activeElement, fi = v.contains(f) ? [...v.querySelectorAll('button')].indexOf(f) : -1; let h = '';
     if (page === 'pick') {
-      h = '<h2>Which stop?</h2>' + (old || me ? (o => `<button class="last" data-station="${esc(o.station)}" data-dir="${o.dir}"><b>${esc(stations[o.station].name)}</b><small>Last time, ${o.dir ? 'south' : 'north'} to ${toward(o.station, o.dir)}</small></button>`)(me || old) : '') +
+      h = '<h2>Which stop?</h2>' + (old || me ? (o => `<button class="last" data-follow="${o.dir}" data-at="${esc(o.station)}"><b>${esc(stations[o.station].name)}</b><small>Follow the next ${o.dir ? 'southbound' : 'northbound'} train</small></button>`)(me || old) : '') +
         '<div class="find"><input id="q" type="search" placeholder="Search stops" aria-label="Search stops" autocomplete="off"><button id="near" data-go="near">Nearest to me</button></div><div id="stops">' + stopRows('') + '</div>';
     } else if (page === 'station') {
       const D = dirs(me.station), firsts = []; const way = d => {
-        const list = calls(me.station, d, dayTrips).filter(c => c.s + 20 >= sec), c = list[0], head = `<button class="way" data-dir="${d}" aria-pressed="${d === me.dir}"><b>${d ? 'Southbound' : 'Northbound'}</b><small>to ${toward(me.station, d)}</small></button>`; if (c) firsts.push(c.t);
+        const list = calls(me.station, d, dayTrips).filter(c => c.s + 20 >= sec), c = list[0], head = `<button class="way" data-follow="${d}"><b>${d ? 'Southbound' : 'Northbound'}</b><small>to ${toward(me.station, d)}</small></button>`; if (c) firsts.push(c.t);
         if (!c) { const n = new Date(Date.parse(day + 'T00:00:00Z') + 864e5).toISOString().slice(0, 10), on = S.services(net, n).on, f = calls(me.station, d, trips.filter(t => on.has(t.s)))[0]; return `<section>${head}<p>${day.replace(/-/g, '') > net.end ? 'This timetable copy ended January 31, 2027.' : 'No more trains today.' + (f ? ` First one tomorrow: ${hm(f.s)}.` : '')}</p></section>`; }
-        return `<section>${head}<p class="big"><b>${wait(c.s)}</b><span>${was(c.t, c.i)}${hm(c.s)}, train ${esc(c.t.id)}${kind(c.t) === 'Local' ? '' : ' ' + esc(kind(c.t))}</span>${c.t.rt ? `<small class="rt${c.t.late >= 90 ? ' late' : ''}">${punct(c.t)}</small>` : ''}</p>${track(c.t)}<button class="see" data-train="${esc(c.t.id)}">${live.has(c.t.id) ? 'See this train' : 'See its stops'}</button>` +
+        return `<section>${head}<p class="big"><b>${wait(c.s)}</b><span>${was(c.t, c.i)}${hm(c.s)}, train ${esc(c.t.id)}${kind(c.t) === 'Local' ? '' : ' ' + esc(kind(c.t))}</span>${c.t.rt ? `<small class="rt${c.t.late >= 90 ? ' late' : ''}">${punct(c.t)}</small>` : ''}</p>${track(c.t)}<button class="see" data-follow="${d}">Follow this train</button>` +
           (list.length > 1 ? '<h3>After that</h3>' + list.slice(1, 5).map(c => `<button class="later" data-train="${esc(c.t.id)}"><b>${hm(c.s)}</b><small>${wait(c.s)}</small></button>`).join('') : '') + '</section>'; };
       h = `<div class="top"><h2>${esc(stations[me.station].name)}</h2><button data-go="stations">Change stop</button></div><div class="ways">` + D.map(way).join('') + '</div>' +
-        (view ? '' : '<div class="acts"><button data-go="platform">Stand on the platform</button></div>') + `<p class="sub">${source(firsts.find(t => t.rt) || firsts[0])}${info.holiday ? '. ' + esc(info.holiday) + ' schedule' : ''}</p>`;
+        (view ? '' : '<div class="acts"><button class="alt" data-go="platform">Stand on the platform</button></div>') + (view && D.length > 1 ? `<div class="acts"><button class="alt" data-dir="${1 - me.dir}">Cross to the ${me.dir ? 'northbound' : 'southbound'} platform</button></div>` : '') + `<p class="sub">${source(firsts.find(t => t.rt) || firsts[0])}${info.holiday ? '. ' + esc(info.holiday) + ' schedule' : ''}</p>`;
     } else {
       const t = dayTrips.find(t => t.id === trainId), L = live.get(trainId), mi = me ? t.st.findIndex(s => s[0] === me.station) : -1, n = L ? L.at.next : sec < t.st[0][2] ? 0 : t.st.length, mine = mi >= 0 && sec <= t.st[mi][2] + 20;
       h = `<div class="top"><h2>Train ${esc(t.id)} to ${esc(endName(t))}</h2><button data-go="${me ? 'platform' : 'stations'}">${me ? 'Back to platform' : 'All stops'}</button></div>` + flip(t) +
-        (mine ? `<p class="eta"><b>${wait(t.st[mi][2])}</b><span>${esc(stations[me.station].name)} at ${was(t, mi)}${hm(t.st[mi][2])}</span></p>` : '') + `<p class="sub">${esc(where(t))}${L && mine ? ', ' + miles(L.p, stations[me.station].p) : ''}${''}. ${source(t)}</p>` + (t.rt ? `<p class="sub rt${t.late >= 90 ? ' late' : ''}">${punct(t)}</p>` : '') +
-        (L ? `<div class="acts"><button data-go="${view ? 'close' : 'ride'}">${view ? 'Follow from above' : 'Ride up front'}</button>${mine ? '<button data-go="both">Train and my stop</button>' : ''}</div>` : '') +
+        (mine ? `<p class="eta"><b>${wait(t.st[mi][2])}</b><span>${esc(stations[me.station].name)} at ${was(t, mi)}${hm(t.st[mi][2])}</span></p>` : '') + (t.rt ? `<p class="sub rt${t.late >= 90 ? ' late' : ''}">${punct(t)}</p>` : '') + `<p class="sub">${mine ? '' : esc(where(t)) + '. '}${L && mine ? miles(L.p, stations[me.station].p).replace(/^a/, 'A') + '. ' : ''}${source(t)}</p>` +
+        (mine ? track(t) : '') + (mi >= 0 && !mine ? `<p class="sub">This train has left ${esc(stations[me.station].name)}.</p>` + (nextCall(me.station, t.dir) ? `<div class="acts"><button data-follow="${t.dir}">Follow the next one</button></div>` : '') : '') +
+        (L && mine ? `<div class="acts"><button class="alt" data-go="${sel ? 'both' : 'close'}">${sel ? 'Show my stop too' : 'Back to my train'}</button></div>` : '') +
         t.st.map((s, i) => `<button class="row stop ${i < n ? 'past' : i === n ? 'next' : ''} ${i === mi ? 'mine' : ''}" data-station="${esc(s[0])}"><i></i><span>${esc(stations[s[0]].name)}${i === mi ? '<small>Your stop</small>' : ''}</span><time>${hm(s[1])}</time></button>`).join('');
     }
     v.innerHTML = h; v.scrollTop = top; if (fi >= 0) v.querySelectorAll('button')[fi]?.focus({ preventScroll: true });
   }
   $('view').addEventListener('input', e => { if (e.target.id === 'q') $('stops').innerHTML = stopRows(e.target.value); });
   $('view').addEventListener('keydown', e => { if (e.target.id === 'q' && e.key === 'Enter') { const b = $('stops').querySelector('button'); if (b) b.click(); } });
-  $('view').onclick = e => { const b = e.target.closest('button'), d = b && b.dataset; if (!b) return; if (d.go) go[d.go](); else if (d.train) goTrain(d.train); else if (d.station) goStation(d.station, d.dir === undefined ? undefined : +d.dir); else if (d.dir) goStation(me.station, +d.dir); };
+  $('view').onclick = e => { const b = e.target.closest('button'), d = b && b.dataset; if (!b) return; if (d.go) go[d.go](); else if (d.follow) follow(d.at || me.station, +d.follow); else if (d.train) goTrain(d.train); else if (d.station) goStation(d.station, d.dir === undefined ? undefined : +d.dir); else if (d.dir) goStation(me.station, +d.dir); };
 
   People.init(scene);
   // ---- cameras: free orbit, standing on a platform, riding up front
@@ -218,11 +224,12 @@ async function start(saved) {
   function cut(name, p, go) {
     const my = ++cutting, t0 = performance.now(); cover.textContent = name; cover.classList.add('on'); goal = null; touched = true;
     setTimeout(() => { if (my !== cutting) return; go(); requestAnimationFrame(() => stream());
-      const wait = () => { if (my !== cutting) return; const q = tiles.get(sqKey(p.x, p.z)); if (!(q && q.done) && performance.now() - t0 < 3500) return setTimeout(wait, 40); requestAnimationFrame(() => requestAnimationFrame(() => { if (my === cutting) { cutting = 0; cover.classList.remove('on'); } })); }; wait(); }, still.matches ? 0 : 110);
+      const wait = () => { if (my !== cutting) return; const q = p && tiles.get(sqKey(p.x, p.z)); if (p && !(q && q.done) && performance.now() - t0 < 3500) return setTimeout(wait, 40); requestAnimationFrame(() => requestAnimationFrame(() => { if (my === cutting) { cutting = 0; cover.classList.remove('on'); } })); }; wait(); }, still.matches ? 0 : 110);
   }
+  const heading = L => { const p = paths[L.t.sh], f = new T.Vector3(), g = new T.Vector3(); at(p, L.at.d + 90, f); at(p, L.at.d - 90, g); return Math.atan2(f.x - g.x, f.z - g.z); };
   function chase(id) { // beside and behind the train, then keep up with it
-    const L = live.get(id); if (!L) return; if (view) leave(); sel = { kind: 'train', id }; goal = null; const f = new T.Vector3(), g = new T.Vector3(); at(paths[L.t.sh], L.at.d + 40, f); at(paths[L.t.sh], L.at.d - 40, g); f.sub(g).setY(0).normalize();
-    ctl.target.copy(L.p); cam.position.copy(L.p).addScaledVector(f, W < 821 ? .2 : .15).add(new T.Vector3(-f.z, 0, f.x).multiplyScalar(.07)).setY(L.p.y + .03);
+    const L = live.get(id); if (!L) return; if (view) leave(); sel = { kind: 'train', id }; goal = null; stamp = ''; const y = heading(L), k = W < 821 ? 1.25 : 1; L.turn = y; // above and behind, looking the way it is going
+    ctl.target.copy(L.p); cam.position.copy(L.p).add(new T.Vector3(-Math.sin(y) * .3 + Math.cos(y) * .13, .17, -Math.cos(y) * .3 - Math.sin(y) * .13).multiplyScalar(k));
   }
 
   // Look around with a drag, zoom with wheel or pinch; pulling back past the widest view lifts off into the orbit view
@@ -233,10 +240,13 @@ async function start(saved) {
     const st = stations[me.station], L = page === 'train' ? live.get(trainId) : nextTrain(me.station, me.dir); if (view) leave(); stamp = '';
     if (!L) { sel = { kind: 'station', id: st.id }; return fly(2.5, 1); }
     sel = null; goal = { d: clamp(L.p.distanceTo(st.p) * 1.7, .7, 90), n: 150, phi: 1, mid: () => L.p.clone().add(st.p).multiplyScalar(.5) }; touched = true;
-    if (now) { const m = goal.mid(), d = goal.d; cut('', m, () => { sph.setFromVector3(v.copy(cam.position).sub(ctl.target)); sph.radius = d; sph.phi = 1; ctl.target.copy(m); cam.position.copy(m).add(v.setFromSpherical(sph)); }); }
+    if (now) { goal = null; cut('', null, () => { // your stop ahead, the train below, backing off until both are clear of the edges and the panel
+      const m = L.p.clone().add(st.p).multiplyScalar(.5), y = Math.atan2(L.p.x - st.p.x, L.p.z - st.p.z), pr = $('panel').getBoundingClientRect(), tall = W < 821, box = tall ? [50, 60, W - 50, pr.top - 50] : [pr.right + 60, 70, W - 60, HH - 70]; let d = Math.max(.5, L.p.distanceTo(st.p) * .8);
+      for (let n = 0; n < 40; n++, d *= 1.1) { ctl.target.copy(m); cam.position.copy(m).add(v.setFromSphericalCoords(d, .8, y)); cam.near = d * .02; cam.far = d * 9; cam.updateProjectionMatrix(); cam.lookAt(m); cam.updateMatrixWorld();
+        if ([L.p, st.p].every(p => { v.copy(p).project(cam); const x = (v.x + 1) / 2 * W, q = (1 - v.y) / 2 * HH; return x > box[0] && x < box[2] && q > box[1] && q < box[3]; })) break; }
+    }); }
   }
   function out() { if (!view) return; const id = view.train; if (!id) return both(); leave(); sel = { kind: 'train', id }; fly(1.2, 1.15); stamp = ''; }
-  function ride(id) { stamp = ''; enter({ train: id, eye: v => { const L = live.get(id); return L ? at(paths[L.t.sh], L.head + 1, v).setY(v.y + .0031) : null; }, look: () => { const L = live.get(id), p = new T.Vector3(), q = new T.Vector3(); at(paths[L.t.sh], L.head + 60, p); at(paths[L.t.sh], L.head, q); return p.sub(q); } }); }
   function stand() {
     const id = me.station, l0 = stands(id); if (!l0.length) return; const s = l0.find(q => q.dir === 'NS'[me.dir]) || l0[0], e = new T.Vector3(...s.pos).multiplyScalar(.001), l = new T.Vector3(...s.look).multiplyScalar(.001);
     const back = W < 821 ? 3.1 : 2.7; People.enter(id, s, l0);
@@ -257,7 +267,7 @@ async function start(saved) {
   // ---- frame
   const v = new T.Vector3(), a = new T.Vector3(), b = new T.Vector3(), focus = new T.Vector3(), sph = new T.Spherical(), still = matchMedia('(prefers-reduced-motion: reduce)');
   function tag(o, x, y, hidden) { if (hidden !== o.off) { o.off = hidden; o.el.style.visibility = hidden ? 'hidden' : ''; } if (!hidden) o.el.style.transform = `translate(${x.toFixed(1)}px,${y.toFixed(1)}px)`; }
-  let last = 0, slow = 0, boardAt = -1, seenN = 0, lateN = 0;
+  const up1 = new T.Vector3(0, 1, 0); let last = 0, slow = 0, boardAt = -1, seenN = 0, lateN = 0;
   const pace = dt => { if (dt > .09 || cutting || busy) return; seenN++; if (dt > .0195) lateN++; if (seenN < 60) return; const r = R.getPixelRatio(), low = phone ? 1 : 1.25; if (lateN > 30 && r > low) R.setPixelRatio(Math.max(low, r - .25)); seenN = lateN = 0; }; // too slow for this screen: draw fewer pixels
   function frame(now) {
     requestAnimationFrame(frame); const dt = Math.min(.1, (now - last) / 1000 || .016); last = now; pace(dt);
@@ -265,7 +275,7 @@ async function start(saved) {
     const wpp = 2 * Math.tan(cam.fov * Math.PI / 360) / HH; // world size of a pixel at distance 1
 
     for (const t of dayTrips) {
-      const p = S.locate(t, sec); if (!p) continue; let L = live.get(t.id);
+      const p = S.locate(t, sec) || (page === 'train' && t.id === trainId && sec < t.st[0][2] ? { d: t.st[0][3], next: 0, stopped: true, wait: true } : null); if (!p) continue; let L = live.get(t.id);
       if (L && L.t === t && L.fix !== t.fix) { L.off = Math.abs(L.at.d - p.d) < 6000 ? L.at.d - p.d : 0; L.fix = t.fix; } // glide to a new GPS point instead of jumping
       if (L && L.off) { L.off *= Math.exp(-dt / 2.5); if (Math.abs(L.off) < .3) L.off = 0; p.d += L.off; }
       if (!L || L.t !== t) {
@@ -303,7 +313,9 @@ async function start(saved) {
           const k = still.matches ? 1 : 1 - Math.pow(.93, dt * 60); focus.copy(tgt).sub(ctl.target).multiplyScalar(k); ctl.target.add(focus); cam.position.add(focus);
           sph.setFromVector3(v.copy(cam.position).sub(ctl.target)); sph.radius *= Math.pow(goal.d / sph.radius, k * .8); sph.phi += (goal.phi - sph.phi) * k * .6; cam.position.copy(ctl.target).add(v.setFromSpherical(sph));
           if ((goal.n -= dt * 60) <= 0) { const f = goal.then; goal = null; if (f) f(); }
-        } else if (sel && sel.kind === 'train') { focus.copy(tgt).sub(ctl.target); cam.position.add(focus); ctl.target.add(focus); }
+        } else if (sel && sel.kind === 'train') { // stay with the train and turn as the track turns, keeping any angle or zoom the person chose
+          focus.copy(tgt).sub(ctl.target); cam.position.add(focus); ctl.target.add(focus); const L = live.get(sel.id), y = heading(L), was = L.turn ?? y, d = Math.atan2(Math.sin(y - was), Math.cos(y - was)) * (still.matches ? 1 : Math.min(1, dt * 1.5)); L.turn = was + d;
+          v.copy(cam.position).sub(ctl.target).applyAxisAngle(up1, d); cam.position.copy(ctl.target).add(v); }
       }
       ctl.update(); const floor = height(cam.position.x, cam.position.z) + .003; if (cam.position.y < floor) cam.position.y = floor;
     }
@@ -332,7 +344,7 @@ async function start(saved) {
   if (saved && saved.ms) { speed = saved.speed; $('speed').value = String(speed); setTime(saved.ms, false); }
   window.claude?.hot?.snapshot?.(() => isNow ? {} : { ms: simMs(), speed });
   size(); requestAnimationFrame(frame); requestAnimationFrame(() => { size(); $('load').remove(); });
-  window.caltrain = { pull, get feed() { return feed; }, dayTrips: () => dayTrips, live, setTime, goStation, goTrain, go, out, cam, ctl, S, R, tiles, built, get view() { return view; }, scene };
+  window.caltrain = { pull, get feed() { return feed; }, dayTrips: () => dayTrips, live, setTime, goStation, goTrain, follow, go, out, cam, ctl, S, R, tiles, built, get view() { return view; }, scene };
 }
 const boot = d => start(d).catch(e => { console.error(e); $('msg').textContent = 'The map could not load. Reload the page to try again.'; $('prog').remove(); });
 window.claude?.hot?.ready ? window.claude.hot.ready(boot) : boot(window.claude?.hot?.data);
