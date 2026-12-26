@@ -1,0 +1,84 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<title>Caltrain in 3D</title>
+<meta name="description" content="A 3D map of the Caltrain line from San Francisco to Gilroy, with trains moving along the real track at their timetable positions. Stand on a station platform and watch trains arrive, ride up front, or zoom out to the whole Bay Area. Shows next departures for any date and time, with aerial-photo landscape and day and night light. Also known as a train tracker, transit map or live train map.">
+<link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='7' fill='%23ce202f'/><rect x='8' y='6' width='16' height='17' rx='4' fill='white'/><rect x='11' y='9' width='10' height='6' fill='%23ce202f'/><path d='M10 27l3-4M22 27l-3-4' stroke='white' stroke-width='2'/></svg>">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<link rel="stylesheet" href="https://cdn.jsdelivr.net/npm/@fontsource-variable/archivo@5.2.6/index.css">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#17191c);--ink:light-dark(#15181b,#f3f3f1);--dim:light-dark(#5a6066,#a9afb5);--line:light-dark(#dfe2e4,#34383d);--red:#ce202f;--redtext:light-dark(#b81827,#ff7a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html,body{height:100%}
+body{margin:0;overflow:hidden;background:#7f97a8;color:var(--ink);font:16px/1.4 "Archivo Variable",system-ui,sans-serif}
+canvas{position:absolute;inset:0;display:block;touch-action:none}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer;border:0;background:none}
+:focus-visible{outline:3px solid #2f7bff;outline-offset:2px}
+#tags{position:absolute;inset:0;overflow:hidden;pointer-events:none}
+#tags>*{position:absolute;left:0;top:0;white-space:nowrap;will-change:transform;padding:0}
+#tags button{pointer-events:auto}
+.stn{font-size:13px;font-weight:600;color:#fff;text-shadow:0 0 3px #000,0 1px 5px #000;padding:6px 4px!important}
+.trn{font-size:13px;font-weight:750;color:#fff;background:var(--red);border-radius:4px;padding:3px 7px!important}
+.trn::after{content:"";position:absolute;inset:-9px -3px}
+.trn[aria-pressed=true]{background:#fff;color:#a51421}
+.place{font-size:15px;font-style:italic;color:#dbe9f0;opacity:.8;text-shadow:0 1px 4px #0008}
+#panel{position:absolute;left:16px;top:16px;width:330px;max-height:calc(100% - 140px);display:flex;flex-direction:column;background:var(--bg);border-radius:10px;overflow:hidden;box-shadow:0 6px 24px #0005}
+header{background:var(--red);color:#fff;padding:14px 16px}
+h1{font-size:25px;line-height:1.05;margin:0 0 5px;font-weight:750}
+header p{margin:0;font-size:14px}
+#view{overflow:auto;padding:4px 0 8px}
+h2{font-size:18px;line-height:1.2;margin:10px 16px 2px}
+.sub{color:var(--dim);font-size:14px;margin:0 16px 8px}
+.row{display:grid;grid-template-columns:46px 1fr auto;gap:10px;align-items:center;width:100%;min-height:52px;padding:6px 16px;text-align:left;border-top:1px solid var(--line)}
+button.row:hover{background:light-dark(#f3f4f5,#212429)}
+.row b{font-weight:750}.row small{display:block;color:var(--dim);font-size:14px}.row time{font-variant-numeric:tabular-nums;font-weight:600}
+.stop{grid-template-columns:14px 1fr auto;min-height:44px}.stop i{width:12px;height:12px;border-radius:50%;border:3px solid var(--red)}
+.past{color:var(--dim)}.past i{border-color:var(--line)}.next{color:var(--redtext);font-weight:750}.next i{background:var(--red)}
+.back{min-height:44px;padding:0 16px;font-weight:600;color:var(--redtext)}
+#bar{position:absolute;left:16px;right:16px;bottom:16px;display:grid;grid-template-columns:auto 1fr auto;gap:8px 16px;align-items:center;background:var(--bg);border-radius:10px;padding:10px 16px;box-shadow:0 6px 24px #0005}
+#clock{font-size:27px;font-weight:750;font-variant-numeric:tabular-nums;line-height:1.05;min-width:142px}
+#slider{width:100%;height:44px;margin:0;accent-color:var(--red)}
+#ctl{display:flex;gap:6px}
+#ctl button,#ctl input,#ctl select{min-height:44px;padding:0 12px;border:1px solid var(--line);border-radius:7px;background:var(--bg);font-weight:600;font-size:16px}
+.acts{display:flex;flex-wrap:wrap;gap:8px;padding:2px 16px 12px}.acts button,#povbtn button{min-height:44px;padding:0 14px;border-radius:7px;background:var(--red);color:#fff;font-weight:600}
+.many{display:grid;grid-template-columns:1fr 1fr}.many button{padding:6px 8px;font-size:15px;line-height:1.2}
+#hud{position:absolute;left:0;right:0;bottom:130px;display:grid;justify-items:center;gap:10px;pointer-events:none;padding:0 12px}#hint{margin:0;padding:8px 14px;border-radius:8px;background:#101418d9;color:#fff;font-weight:600;text-align:center}#hint:empty{display:none}
+#povbtn{display:none;gap:8px;pointer-events:auto}.pov #povbtn{display:flex}#povbtn #track{background:#101418d9}
+.pov #view{display:none}.pov #panel{width:auto}
+#sound[aria-pressed=true],#now[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
+#credit{grid-column:1/-1;font-size:13px;color:var(--dim);margin:0}#credit summary{cursor:pointer}#credit a{color:inherit}
+#load{position:absolute;inset:0;display:grid;place-content:center;background:#16384c;color:#fff;text-align:center;font-size:20px;padding:24px;gap:12px}
+#load progress{width:min(300px,70vw);accent-color:#fff}
+@media(max-width:820px){
+ #panel{left:8px;right:8px;top:8px;width:auto;max-height:34%}
+ header{padding:9px 14px}h1{font-size:20px;margin-bottom:2px}
+ #bar{left:8px;right:8px;bottom:8px;grid-template-columns:1fr;gap:4px;padding:8px 12px}
+ #hud{bottom:215px}#ctl{flex-wrap:wrap}#clock{font-size:22px}#ctl>*{flex:1 1 auto;padding:0 6px!important}#slider{height:36px}
+}
+</style></head><body>
+<canvas id="c" aria-label="3D map of the Caltrain line"></canvas>
+<div id="tags"></div>
+<div id="hud"><p id="hint" aria-live="polite"></p><div id="povbtn"><button id="out">Zoom out to the train</button><button id="track">Watch the train</button></div></div>
+<section id="panel"><header><h1>Caltrain in 3D</h1><p id="status">Timetable positions, not live GPS</p></header><div id="view"></div></section>
+<section id="bar">
+ <div id="clock">--:--</div>
+ <input id="slider" type="range" min="14400" max="93600" step="30" aria-label="Time of day">
+ <div id="ctl"><button id="now" aria-pressed="true">Now</button>
+  <select id="speed" aria-label="Playback speed"><option value="1">1× speed</option><option value="30">30×</option><option value="120">120×</option><option value="0">Paused</option></select>
+  <input id="date" type="date" aria-label="Date"><button id="sound" aria-pressed="false">Sound off</button></div>
+ <details id="credit"><summary>Imagery: Sentinel-2 cloudless by EOX, USGS. Map data © OpenStreetMap contributors. Unofficial, not run by Caltrain</summary>Trains are true size up close and enlarged in wide views. Timetable: Caltrain via Trillium. Imagery: <a href="https://s2maps.eu">Sentinel-2 cloudless</a> by <a href="https://eox.at">EOX IT Services GmbH</a> (contains modified Copernicus Sentinel data 2016), CC BY 4.0, sea recoloured; close-up aerial photos from the U.S. Geological Survey, colour-matched. Tracks, platforms and buildings: <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a>, ODbL. Heights: Mapzen terrain tiles. Trees are placed where the photos look leafy; some building heights and station details are estimated.</details>
+</section>
+<div id="load"><div id="msg">Loading the Bay Area</div><progress id="prog" max="8" value="0"></progress></div>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/three@0.128.0/examples/js/controls/OrbitControls.js"></script>
+<script src="schedule.js"></script>
+<script src="train.js"></script>
+<script src="pack.js"></script>
+<script src="land.js"></script>
+<script src="stations.js"></script>
+<script src="trackside.js"></script>
+<script src="atmosphere.js"></script>
+<script src="sound.js"></script>
+<script src="app.js"></script>
+</body></html>

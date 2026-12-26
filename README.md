@@ -1,0 +1,28 @@
+# Caltrain in 3D
+
+A 3D map of the Caltrain line from San Francisco to Gilroy. Stand on a platform and watch trains arrive, ride up front, or zoom out to the whole Bay Area.
+
+**Live page:** https://akhmadgo.github.io/caltrain-3d/
+
+Trains are placed from the published timetable, not live GPS, so delays do not show. This is an unofficial project and is not run by or connected to Caltrain.
+
+## Run it
+
+```
+python3 -m http.server 8000
+```
+
+Then open http://localhost:8000. There is no build step.
+
+After cloning, turn on the check that keeps keys out of commits: `git config core.hooksPath .githooks`
+
+## Data and credits
+
+- Timetable: Caltrain GTFS, published by Trillium. This copy ends January 31, 2027.
+- Tracks, platforms and buildings: © OpenStreetMap contributors, [ODbL](https://www.openstreetmap.org/copyright). `paths.json`, `stations.json` and `pk/` contain data derived from it.
+- Wide imagery: [Sentinel-2 cloudless](https://s2maps.eu) by EOX IT Services GmbH (contains modified Copernicus Sentinel data 2016), CC BY 4.0, sea recoloured.
+- Close-up aerial photos: U.S. Geological Survey and USDA NAIP, colour-matched.
+- Heights: Mapzen terrain tiles.
+- 3D: [Three.js](https://threejs.org).
+
+Building fronts, many building heights, station furniture and trees are approximations.

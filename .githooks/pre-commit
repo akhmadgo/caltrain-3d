@@ -1,0 +1,5 @@
+#!/bin/sh
+# Blocks key files, and any commit that contains the 511 key stored in the macOS Keychain.
+if git diff --cached --name-only --diff-filter=ACM | grep -E '(^|/)\.env|\.key$|\.pem$'; then echo "Blocked: key file staged." >&2; exit 1; fi
+key=$(security find-generic-password -s caltrain-511 -w 2>/dev/null)
+if [ -n "$key" ] && git diff --cached --text | K="$key" awk 'index($0, ENVIRON["K"]) { f = 1 } END { exit !f }'; then echo "Blocked: the 511 key is in this commit." >&2; exit 1; fi
