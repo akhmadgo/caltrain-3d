@@ -82,6 +82,7 @@
     if (d.b.length) { // buildings: roofs use the photo itself, houses get a hipped roof
       const P = [], U = [], K = [], C = [], RQ = Array.from({ length: 16 }, () => [[], []]), tint = [0xd9cfbe, 0xc9c4b8, 0xe4ddcf, 0xb9b3a8, 0xcbb59b, 0xa9b0b2, 0xd8d9d6, 0xbfae97].map(lin), white = lin(0xc9d2d8);
       for (const [ht, y0, kind, q] of d.b) {
+        { let mx = 0, mz = 0; for (let i = 0; i < q.length; i += 2) { mx += q[i] / q.length; mz += q[i + 1] / q.length; } if (Stations.onPlatform(x0 + mx, z0 + mz)) continue; } // platform shelters are drawn by stations.js
         const n = q.length / 2; let area = 0; for (let i = 0; i < n; i++) { const j = (i + 1) % n; area += q[i * 2] * q[j * 2 + 1] - q[j * 2] * q[i * 2 + 1]; }
         const pts = []; for (let i = 0; i < n; i++) { const k = area > 0 ? i : n - 1 - i; pts.push(new T.Vector2(q[k * 2] / 2, q[k * 2 + 1] / 2)); }
         const col = kind === 2 ? white : tint[Math.floor(noise(q[0], q[1]) * 8)], hip = kind === 1 && n <= 6, wall = hip ? Math.min(ht, 3.4 + (ht > 6 ? 2.6 : 0)) : ht, base = y0 - 1.5, sty = kind - 1;
