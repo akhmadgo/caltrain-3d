@@ -66,5 +66,6 @@ window.Landmark = window.Landmark || {}; Landmark.palo_alto = (function () {
   // map buildings to leave out (east, south, radius in metres) and what really stands there: low pale equipment housings
   const CLEAR = [[-8.6, 13, 14], [50, 59, 14]];
   function extra(b, Y) { for (const [x, z] of CLEAR) { const f = b.fr(x, Y([x, z]), z, A), c = lin('#d5d0c2'), d = lin('#b9b4a6'); b.box('matte', f, -11, 9, -.6, 2.3, -1.3, 1.3, c); b.box('matte', f, -11.1, 9.1, 2.3, 2.42, -1.4, 1.4, d); for (let u = -10; u < 9; u += 2) b.box('paint', f, u - .02, u + .02, .1, 2.2, -1.32, 1.32, d); } }
-  return { CLEAR, extra, A, N_TRACK, S_TRACK, materials, lamp, stucco, glassShelter, depot, cedar, CEDARS, bar };
+  const shelter = (b, s, y) => (s[3] > 20 ? stucco : glassShelter)(b, s, y);
+  return { shelter, CLEAR, extra, A, N_TRACK, S_TRACK, materials, lamp, stucco, glassShelter, depot, cedar, CEDARS, bar };
 })();
