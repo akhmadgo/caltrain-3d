@@ -2,7 +2,11 @@
 
 A 3D map of the Caltrain line from San Francisco to Gilroy. Stand on a platform and watch trains arrive, ride up front, or zoom out to the whole Bay Area.
 
-**Live page:** https://akhmadgo.github.io/caltrain-3d/
+**[Open it: whereismycaltrain.com](https://whereismycaltrain.com)**
+
+[![Watch the trailer, one minute with sound](docs/trailer.jpg)](https://whereismycaltrain.com/docs/trailer.mp4)
+
+*Click the picture for the trailer: one minute, with sound.*
 
 Trains use live positions and predicted times from 511.org when they are available, and the published timetable otherwise. A train's own GPS position is compared with the timetable, so a late or stopped train shows up even while its prediction still says on time. This is an unofficial project and is not run by or connected to Caltrain.
 
