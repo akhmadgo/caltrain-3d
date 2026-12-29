@@ -39,7 +39,12 @@ async function start(saved) {
   const tex = (b, srgb) => { const t = new T.Texture(b); t.flipY = false; if (srgb) t.encoding = T.sRGBEncoding; t.anisotropy = aniso; t.needsUpdate = true; return t; };
   const holes = new Uint8Array(32 * 32 * 4), holeT = new T.DataTexture(holes, 32, 32, T.RGBAFormat); holeT.needsUpdate = true;
   const wideM = new T.MeshStandardMaterial({ map: tex(ground, true), normalMap: tex(normal), normalMapType: T.ObjectSpaceNormalMap, roughness: 1, metalness: 0, envMapIntensity: .3 });
-  wideM.onBeforeCompile = s => { s.uniforms.holes = { value: holeT }; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D holes;').replace('#include <map_fragment>', 'if(texture2D(holes,vUv).r>.5)discard;\n#include <map_fragment>'); };
+  // From high up at night the land gets moonlight and the towns their lights (pale, grey parts of the photo); the outer 13 km fade into the sky so the map has no visible edge
+  const nightU = { value: 0 }, wideEdge = wideM.clone(); wideEdge.transparent = true; wideM.onBeforeCompile = wideEdge.onBeforeCompile = s => { s.uniforms.holes = { value: holeT }; s.uniforms.uNightMap = nightU; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform sampler2D holes; uniform float uNightMap;').replace('#include <map_fragment>', `if(texture2D(holes,vUv).r>.5)discard;
+#include <map_fragment>
+vec2 rim = smoothstep( vec2( 0. ), vec2( .105 ), min( vUv, 1. - vUv ) ); diffuseColor.a *= rim.x * rim.y;`).replace('#include <emissivemap_fragment>', `#include <emissivemap_fragment>
+if ( uNightMap > 0. ) { vec3 q = diffuseColor.rgb, w = mapTexelToLinear( texture2D( map, vUv, 3.5 ) ).rgb; float hi = max( w.r, max( w.g, w.b ) ), sat = ( hi - min( w.r, min( w.g, w.b ) ) ) / max( hi, .001 ), town = smoothstep( .07, .17, hi ) * smoothstep( .56, .36, sat );
+  totalEmissiveRadiance += uNightMap * ( dot( q, vec3( .35, .45, .2 ) ) * vec3( .16, .21, .34 ) + town * smoothstep( .1, .42, dot( q, vec3( .33 ) ) ) * vec3( 1., .68, .34 ) * .8 ); }`); };
   const g = new T.BufferGeometry(); g.setAttribute('position', new T.BufferAttribute(pos, 3)); g.setAttribute('uv', new T.BufferAttribute(uv, 2)); g.setIndex(new T.BufferAttribute(idx, 1)); g.computeVertexNormals();
   { // in 16 x 16 pieces, so only the land in view is drawn
     const n = 16, step = Math.ceil((GRID - 1) / n), p = new T.Vector3();
@@ -47,7 +52,8 @@ async function start(saved) {
       const I = [], box = new T.Box3(), i1 = Math.min(GRID - 1, bi + step), j1 = Math.min(GRID - 1, bj + step);
       for (let j = bj; j <= j1; j++) for (let i = bi; i <= i1; i++) { const k = j * GRID + i; box.expandByPoint(p.fromArray(pos, k * 3)); if (i < i1 && j < j1) I.push(k, k + GRID, k + 1, k + 1, k + GRID, k + GRID + 1); }
       const q = new T.BufferGeometry(); for (const a of ['position', 'uv', 'normal']) q.setAttribute(a, g.attributes[a]); q.setIndex(new T.BufferAttribute(new Uint32Array(I), 1)); q.boundingBox = box; q.boundingSphere = box.getBoundingSphere(new T.Sphere());
-      const m = new T.Mesh(q, wideM); m.matrixAutoUpdate = false; scene.add(m);
+      const rim = Math.min(bi, bj) < 2 * step || Math.max(bi, bj) >= GRID - 1 - 2 * step, m = new T.Mesh(q, rim ? wideEdge : wideM); if (rim) m.renderOrder = 1001; m.matrixAutoUpdate = false; // the rim blends with the sky, so it is drawn after it
+      scene.add(m);
     }
   }
 
@@ -227,7 +233,7 @@ async function start(saved) {
       ctl.target.addScaledVector(side, ((x0 + x1) - (box[0] + box[2])) / 2 * wpp * .8).addScaledVector(fwd, -((y0 + y1) - (box[1] + box[3])) / 2 * wpp / Math.sin(up) * .8);
       dist = Math.min(320, dist * (1 + .8 * (Math.max((x1 - x0) / (box[2] - box[0]), (y1 - y0) / (box[3] - box[1])) - 1)));
     }
-    put();
+    put(); ctl.maxDistance = dist * 1.35; // no farther than the map is meant to be seen from
   }
   function lens() {
     cam.fov = view ? view.fov : 38; const p = $('panel').getBoundingClientRect();
@@ -370,7 +376,7 @@ async function start(saved) {
     const dist = view ? .05 : cam.position.distanceTo(ctl.target); cam.near = view ? .0003 : Math.max(.0008, Math.min(dist * .04, (cam.position.y - 1.3) * .5)); cam.far = Math.max(90, dist * 6); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     if (view && view.station) { const n = nextTrain(view.station, me.dir), y = People.you, q = n && y && n.p.distanceTo(cam.position) < 1.5 ? Math.atan2(n.p.x * 1000 - y.pos[0], n.p.z * 1000 - y.pos[1]) : view.gaze; People.update(dt, q ?? view.yaw); }
     if (dist < 3) Crossings.update({ camera: cam, dt, rate: isNow ? 1 : Math.max(1, speed), trains: [...live.values()].filter(L => !L.at.wait).map(L => ({ id: L.t.id, shape: L.t.sh, d: L.at.d, half: L.cars.length * Train.PITCH / 2, speed: L.speed, stopped: L.at.stopped })) });
-    Atmosphere.update({ ms, camera: cam, target: ctl.target, distance: dist }); const night = Atmosphere.night || 0;
+    Atmosphere.update({ ms, camera: cam, target: ctl.target, distance: dist }); const night = Atmosphere.night || 0; nightU.value = night * clamp((cam.position.y - 2) / 12, 0, 1);
     if (now - slow > 400) { slow = now; stream(); nearStations(); v.copy(cam.position).multiplyScalar(1000); for (const t of tiles.values()) { t.land && t.land.userData.detail(v); t.track && t.track.userData.detail(v); } Land.sharpen(v, phone ? 4 : 8, aniso); Land.setNight(night); Trackside.setNight(night); Stations.setNight(night); for (const m of Train.glow) m.emissiveIntensity = night * .9; const q = Math.floor(sec / 10); if (q !== boardAt) { boardAt = q; for (const [id, o] of built) o && boards(id); } }
     if (Sound.enabled) Sound.update({ night, bell: Crossings.nearest, atPlatform: !!(view && view.station), trains: [...live.values()].map(L => ({ id: L.t.id, distance: L.p.distanceTo(cam.position) * 1000, speed: Math.min(45, L.speed), stopped: L.at.stopped })).filter(t => t.distance < 3000) });
 

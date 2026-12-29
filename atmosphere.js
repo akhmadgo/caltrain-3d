@@ -199,7 +199,7 @@ vec3 CustomToneMapping( vec3 c ) { c *= toneMappingExposure; float p = max( c.r,
       else { dirL.copy(moon); if (moon.y < .1) dirL.y = .1; dirL.normalize(); light.color.setRGB(.62, .76, 1); light.intensity = .3 * ml; }
       if (dirL.y < .02) dirL.y = .02;
       const sky = irr.map(v => v * S0 * A * .8), g = flat.map((v, c) => v * A * .16 * [1, .93, .82][c]);
-      hemi.intensity = 1; hemi.color.setRGB(sky[0] + (.014 + .008 * ml) * dark, sky[1] + (.018 + .014 * ml) * dark, sky[2] + (.032 + .026 * ml) * dark); hemi.groundColor.setRGB(g[0] + .016 * dark, g[1] + .013 * dark, g[2] + .01 * dark);
+      hemi.intensity = 1 + 7 * dark * ss(.1, .3, distance) * (1 - ss(2, 8, distance)); /* brighter night when following a train from above, so it can be seen */ hemi.color.setRGB(sky[0] + (.014 + .008 * ml) * dark, sky[1] + (.018 + .014 * ml) * dark, sky[2] + (.032 + .026 * ml) * dark); hemi.groundColor.setRGB(g[0] + .016 * dark, g[1] + .013 * dark, g[2] + .01 * dark);
       U.uGround.value.set(g[0] * 1.1 + .008 * dark, g[1] * 1.1 + .007 * dark, g[2] * 1.1 + .007 * dark);
 
       // haze: heavy enough at ground level that distance dissolves into the horizon, thin enough that the overview stays clear
