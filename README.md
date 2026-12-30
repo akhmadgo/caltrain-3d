@@ -40,6 +40,7 @@ The key never goes in this repository.
 - Close-up aerial photos: U.S. Geological Survey and USDA NAIP, colour-matched.
 - Heights: Mapzen terrain tiles.
 - People: [Microsoft Rocketbox](https://github.com/microsoft/Microsoft-Rocketbox) avatars and motions, MIT licence (`people/LICENSE`). Vests recoloured.
+- The electric train was modelled and painted from measurements of [a line-scan photo by Daniel Lu](https://commons.wikimedia.org/wiki/File:Caltrain_Stadler_KISS_EMU_line_scan_photo_dllu.jpg) (CC BY-SA 4.0) and Stadler's published dimensions; no photo is included.
 - Stations were modelled by eye from photos on [Wikimedia Commons](https://commons.wikimedia.org/wiki/Category:Caltrain_stations); no photo is included. California Avenue and San Antonio have no reference photos and use generic details.
 - 3D: [Three.js](https://threejs.org).
 

@@ -326,15 +326,16 @@ async function start(saved) {
       if (!L || L.t !== t) {
         if (L) drop(t.id, L);
         const el = document.createElement('button'); el.className = 'trn'; el.textContent = t.id; el.setAttribute('aria-label', `Follow train ${t.id} to ${endName(t)}`); el.onclick = () => goTrain(t.id); tags.append(el);
-        const cars = Train.build(south(t)); cars.forEach(o => scene.add(o)); live.set(t.id, L = { t, cars, el, p: new T.Vector3(), rank: 0, dy: -26, speed: 0, fix: t.fix, off: 0 });
+        const cars = Train.build(south(t), t.id, endName(t)); cars.forEach(o => scene.add(o)); live.set(t.id, L = { t, cars, el, p: new T.Vector3(), rank: 0, dy: -26, speed: 0, fix: t.fix, off: 0 });
       }
-      const path = paths[t.sh], n = L.cars.length, len = n * Train.PITCH, max = end(t.sh); at(path, p.d, L.p);
+      const path = paths[t.sh], len = L.cars.total, max = end(t.sh); at(path, p.d, L.p);
       L.speed = L.at ? Math.abs(p.d - L.at.d) / Math.max(1e-3, dt) : 0; L.at = p; L.seen = ms;
       // True size up close. In wide views a train would be under a pixel, so it is drawn larger.
       const want = view ? 1 : clamp((leg ? 84 : phone ? 60 : 44) * wpp * cam.position.distanceTo(L.p) * 1000 / len, 1, 26), k = L.k = cam.position.distanceTo(L.p) < 1.2 ? 1 : want, half = Math.min(len * k / 2, max / 2);
       const head = L.head = clamp(p.d + half, half * 2, max - 2), lift = k > 2;
+      const near = cam.position.distanceTo(L.p) < 1.2; if (near !== L.near) { L.near = near; for (const o of L.cars.fine) o.visible = near; }
       L.cars.forEach((m, i) => {
-        const mid = head - (i + .5) * Train.PITCH * k; at(path, mid + 8.4 * k, a); at(path, mid - 8.4 * k, b);
+        const mid = head - L.cars.mids[i] * k; at(path, mid + 9.2 * k, a); at(path, mid - 9.2 * k, b); // the middles of the two bogies
         const dx = a.x - b.x, dz = a.z - b.z, l = Math.hypot(dx, dz) || 1, o = (k - 1) * 2.2 / 1000; let y = (a.y + b.y) / 2; if (lift) y = Math.max(y, wide(a.x, a.z) + .008);
         const fat = leg && k > 2 ? 3.2 : 1; m.scale.set(k * fat / 1000, k * fat / 1000, k / 1000); // a train is long and thin: from high up it is drawn wider
         m.position.set((a.x + b.x) / 2 - dz / l * o, y, (a.z + b.z) / 2 + dx / l * o); m.lookAt(m.position.x + dx, m.position.y + (lift ? 0 : a.y - b.y), m.position.z + dz);
@@ -369,7 +370,7 @@ async function start(saved) {
     }
     const dist = view ? .05 : cam.position.distanceTo(ctl.target); cam.near = view ? .0003 : Math.max(.0008, Math.min(dist * .04, (cam.position.y - 1.3) * .5)); cam.far = Math.max(90, dist * 6); cam.updateProjectionMatrix(); cam.updateMatrixWorld();
     if (view && view.station) { const n = nextTrain(view.station, me.dir), y = People.you, q = n && y && n.p.distanceTo(cam.position) < 1.5 ? Math.atan2(n.p.x * 1000 - y.pos[0], n.p.z * 1000 - y.pos[1]) : view.gaze; People.update(dt, q ?? view.yaw); }
-    if (dist < 3) Crossings.update({ camera: cam, dt, rate: isNow ? 1 : Math.max(1, speed), trains: [...live.values()].filter(L => !L.at.wait).map(L => ({ id: L.t.id, shape: L.t.sh, d: L.at.d, half: L.cars.length * Train.PITCH / 2, speed: L.speed, stopped: L.at.stopped })) });
+    if (dist < 3) Crossings.update({ camera: cam, dt, rate: isNow ? 1 : Math.max(1, speed), trains: [...live.values()].filter(L => !L.at.wait).map(L => ({ id: L.t.id, shape: L.t.sh, d: L.at.d, half: L.cars.total / 2, speed: L.speed, stopped: L.at.stopped })) });
     Atmosphere.update({ ms, camera: cam, target: ctl.target, distance: dist }); const night = Atmosphere.night || 0;
     if (now - slow > 400) { slow = now; stream(); nearStations(); v.copy(cam.position).multiplyScalar(1000); for (const t of tiles.values()) { t.land && t.land.userData.detail(v); t.track && t.track.userData.detail(v); } Land.sharpen(v, phone ? 4 : 8, aniso); Land.setNight(night); Trackside.setNight(night); Stations.setNight(night); for (const m of Train.glow) m.emissiveIntensity = night * .9; const q = Math.floor(sec / 10); if (q !== boardAt) { boardAt = q; for (const [id, o] of built) o && boards(id); } }
     if (Sound.enabled) Sound.update({ night, bell: Crossings.nearest, atPlatform: !!(view && view.station), trains: [...live.values()].map(L => ({ id: L.t.id, distance: L.p.distanceTo(cam.position) * 1000, speed: Math.min(45, L.speed), stopped: L.at.stopped })).filter(t => t.distance < 3000) });
@@ -388,7 +389,7 @@ async function start(saved) {
     }
 { const w = isNow ? hm(sec) : new Date(day + 'T12:00:00Z').toLocaleDateString('en-US', { month: 'short', day: 'numeric', timeZone: 'UTC' }) + ', ' + hm(sec); if ($('when').textContent !== w) $('when').textContent = w; } draw(); aim(); R.render(scene, cam);
   }
-  function drop(id, L) { L.cars.forEach(c => scene.remove(c)); L.el.remove(); live.delete(id); if (view && view.train === id) out(); }
+  function drop(id, L) { L.cars.forEach(c => scene.remove(c)); L.cars.free(); L.el.remove(); live.delete(id); if (view && view.train === id) out(); }
 
   if (saved && saved.ms) { speed = saved.speed; $('speed').value = String(speed); setTime(saved.ms, false); }
   window.claude?.hot?.snapshot?.(() => isNow ? {} : { ms: simMs(), speed });
